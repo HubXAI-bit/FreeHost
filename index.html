@@ -15,17 +15,18 @@ fieldset{border:2px solid var(--line);background:var(--card);margin:0 0 10px}lab
 </style>
 <header><h1>FreeHost</h1></header><main><div id="slots"></div><nav id="nav"></nav><div id="view"></div><p id="msg" role="status"></p></main>
 <script>
-let S=[],id=0,tab='Dashboard';
+let S=[],T={},id=0,tab='Dashboard';
 const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const CAT={Umum:['server-name','motd','max-players','white-list'],Gameplay:['gamemode','force-gamemode','difficulty','hardcore','pvp','allow-flight','announce-player-achievements'],Dunia:['level-name','level-type','level-seed','generate-structures','spawn-protection','auto-save'],Mob:['spawn-animals','spawn-mobs'],Performa:['view-distance','enable-query']};
 const OPT={gamemode:['0:Survival','1:Creative','2:Adventure','3:Spectator'],difficulty:['0:Peaceful','1:Easy','2:Normal','3:Hard'],'level-type':['DEFAULT','FLAT']};
 async function api(u,body,raw){
  const r=await fetch(u,body===undefined?{}:{method:'POST',headers:{'X-FH':'1'},body:raw?body:JSON.stringify(body)});
  const j=await r.json();if(j.error||j.ok)$('#msg').textContent=j.error||j.ok;return j}
-async function load(draw=true){S=await api('/api/list');if(!S.find(s=>s.id==id))id=S[0]?S[0].id:0;slots();if(draw)render()}
+async function load(draw=true){S=await api('/api/list');T=await api('/api/tunnel');if(!S.find(s=>s.id==id))id=S[0]?S[0].id:0;slots();if(draw)render()}
 function slots(){$('#slots').innerHTML=[1,2,3,4,5].map(n=>{const s=S.find(x=>x.id==n);return `<button class="${id==n?'on':''}" onclick="${s?`id=${n};slots();render()`:'add()'}">${s?(s.running?'🟩':'🟥')+'<br>'+n:'＋<br>baru'}</button>`}).join('')}
 async function add(){id=0;tab='Dashboard';$('#view').innerHTML=`<div class="row"><input id="nm" placeholder="Nama server"><select id="ver"><option>0.14.3</option><option>0.15.10</option></select><button class="go" onclick="create()">Buat server</button></div>`}
 async function create(){const j=await api('/api/create',{name:$('#nm').value||'FreeHost Server',version:$('#ver').value});if(j.id)id=j.id;load()}
+async function online(on){await api('/api/tunnel',{on});setTimeout(load,3000)}
 async function act(a){if(a=='delete'&&!confirm('Hapus server beserta map-nya?'))return;await api('/api/action',{id,act:a});load()}
 function cmd(c){if(c)api('/api/cmd',{id,cmd:c})}
 function quick(c){const p=$('#pl').value.trim();if(!p)return $('#msg').textContent='Isi nama pemain dulu';cmd(c.replace('@',p))}
@@ -36,7 +37,7 @@ function field(k,v){const o=OPT[k]||(['on','off'].includes(v)&&['on','off']);ret
 function render(){
  $('#nav').innerHTML=['Dashboard','Console','Pengaturan','Map / Plugin / Mod'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';render()">${t}</button>`).join('');
  const s=S.find(x=>x.id==id),v=$('#view');if(!s)return add();
- if(tab=='Dashboard')v.innerHTML=`<fieldset><legend>${esc(s.name)}</legend><p>MCPE ${s.version} · port UDP ${s.port} · ${s.running?'online '+Math.floor(s.uptime/60)+' menit':'mati'}</p><p><b>IP: ${esc(s.ip)}</b><br><b>PORT: ${s.port}</b></p><p>Plugin: ${s.plugins.map(esc).join(', ')||'FreeHost (dipasang saat start)'}</p><p>Map: ${s.worlds.map(esc).join(', ')||'dibuat saat start'}</p><p>Bawaan: register, face login, rank, ekonomi, shop, TPA, home, NPC, scoreboard</p></fieldset><div class="row"><button class="go" onclick="act('start')">Start</button><button onclick="act('restart')">Restart</button><button onclick="act('stop')">Stop</button><button class="bad" onclick="act('delete')">Hapus</button></div>`;
+ if(tab=='Dashboard')v.innerHTML=`<fieldset><legend>${esc(s.name)}</legend><p>MCPE ${s.version} · port UDP ${s.port} · ${s.running?'online '+Math.floor(s.uptime/60)+' menit':'mati'}</p><p><b>Satu Wi-Fi / hotspot: ${esc((s.lan.length?s.lan:[s.ip]).join(' atau '))}</b><br><b>PORT: ${s.port}</b></p><p><b>Dari internet: ${esc(s.public||'belum aktif')}</b><br>${esc(T.status||'')}${T.link?` · <a href="${esc(T.link)}">Setujui di playit.gg</a>`:''}</p><button onclick="online(${!T.on})">${T.on?'Matikan':'Aktifkan'} join dari internet</button><p>Plugin: ${s.plugins.map(esc).join(', ')||'FreeHost (dipasang saat start)'}</p><p>Map: ${s.worlds.map(esc).join(', ')||'dibuat saat start'}</p><p>Bawaan: register, face login, rank, ekonomi, shop, TPA, home, NPC, scoreboard</p></fieldset><div class="row"><button class="go" onclick="act('start')">Start</button><button onclick="act('restart')">Restart</button><button onclick="act('stop')">Stop</button><button class="bad" onclick="act('delete')">Hapus</button></div>`;
  if(tab=='Console'){v.innerHTML=`<pre></pre><div class="row"><input id="c" placeholder="Perintah, contoh: say halo" onkeydown="if(event.key=='Enter'){cmd(this.value);this.value=''}"><input id="pl" placeholder="Nama pemain"></div><div class="row">${[['Creative','gamemode 1 @'],['Survival','gamemode 0 @'],['Beri 64 roti','give @ 297 64'],['Kill','kill @'],['Kick','kick @'],['Ban','ban @'],['Jadikan Owner','setrank @ Owner'],['Jadikan Admin','setrank @ Admin'],['Cek posisi','status']].map(a=>`<button onclick="quick('${a[1]}')">${a[0]}</button>`).join('')}<button onclick="cmd('list')">Daftar pemain</button><button onclick="cmd('save-all')">Simpan</button></div>`;log()}
  if(tab=='Pengaturan')v.innerHTML=Object.entries(CAT).map(([c,k])=>`<fieldset><legend>${c}</legend>${k.map(x=>field(x,s.props[x])).join('')}</fieldset>`).join('')+'<button class="go" onclick="save()">Simpan pengaturan</button> (berlaku setelah restart)';
  if(tab=='Map / Plugin / Mod')v.innerHTML=`<fieldset><legend>Pasang file</legend><p>zip, rar, 7z, tar, phar, atau php. Jenisnya dikenali otomatis. Map harus format Anvil/McRegion. Untuk memakai map, isi nama map di Pengaturan → level-name lalu restart.</p><input type="file" id="f"> <button class="go" onclick="up()">Pasang</button></fieldset>`}

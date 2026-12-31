@@ -20,6 +20,12 @@ public class Main extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String host = r.getUrl().getHost();
+                if (host == null || !host.endsWith("playit.gg")) return false;
+                startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));
+                return true;
+            }
             @Override public void onReceivedHttpAuthRequest(WebView v, final HttpAuthHandler h, String host, String realm) {
                 if (local() && host.equals("127.0.0.1") && h.useHttpAuthUsernamePassword()) { h.proceed("admin", Server.password(Main.this)); return; }
                 ask("Sandi panel", "", true, new Answer() {

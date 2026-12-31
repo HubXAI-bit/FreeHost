@@ -29,3 +29,7 @@ Memakai [proot Termux](https://github.com/termux/proot) (GPL-2.0).
 
 ## V1.3
 Set Owner pertama: pemain `/register`, lalu di Console panel ketik `setrank NamaPemain Owner`. Owner bisa `/setrank <pemain> Admin` (otomatis OP). Daftar rank: `/ranks`. OP: `/fly`.
+
+## V1.4: supaya HP lain bisa join
+- Satu Wi-Fi/hotspot: pakai alamat di Dashboard.
+- Beda jaringan: tekan "Aktifkan join dari internet", setujui di playit.gg (akun gratis), pakai alamat yang muncul. Memakai [playit-agent](https://github.com/playit-cloud/playit-agent) (BSD-2). Lalu lintas lewat server playit; gratis maksimal 4 tunnel UDP.

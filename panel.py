@@ -1,4 +1,4 @@
-import socket, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
+import socket, tunnel, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from urllib.parse import urlparse, parse_qs
@@ -124,10 +124,11 @@ class H(BaseHTTPRequestHandler):
             with open(APP+'/index.html','rb') as f: return self.reply(200, f.read(), 'text/html; charset=utf-8')
         with LOCK:
             if u.path == '/api/list':
-                return self.reply(200, [dict(meta(i), id=i, port=19131+i, ip=IPS.get('ip') or IPS.setdefault('ip', host_ip()), running=alive(i),
+                return self.reply(200, [dict(meta(i), id=i, port=19131+i, lan=tunnel.lan_ips() if os.environ.get('FREEHOST_STDIN') else [], public=tunnel.STATE['addr'].get(i), ip=IPS.get('ip') or IPS.setdefault('ip', host_ip()), running=alive(i),
                     uptime=int(time.time()-STARTED[i]) if alive(i) else 0, props=props(i),
                     plugins=[n for n in os.listdir(path(i,'plugins')) if n.endswith(('.php','.phar'))],
                     worlds=os.listdir(path(i,'worlds'))) for i in ids()])
+            if u.path == '/api/tunnel': return self.reply(200, {k: tunnel.STATE[k] for k in ('on','status','link')})
             i = int(q.get('id',['0'])[0])
             if u.path == '/api/log' and i in ids():
                 text = b''
@@ -167,6 +168,8 @@ class H(BaseHTTPRequestHandler):
                     save_meta(i, {'name':str(b['name'])[:40] or 'Server %d'%i, 'version':b['version'], 'wanted':False})
                     write_props(i, {'server-name':b['name'], 'motd':b['name']})
                     return self.reply(200, {'ok':'Server dibuat', 'id':i})
+                if u.path == '/api/tunnel':
+                    tunnel.switch(b['on']); return self.reply(200, {'ok':'Berhasil'})
                 i = int(b['id'])
                 if i not in ids(): raise ValueError('Server tidak ada')
                 if u.path == '/api/cmd': send(i, b['cmd'])
@@ -196,4 +199,5 @@ def parent():
     for i in list(PROCS): stop(i)
     os._exit(0)
 if os.environ.get('FREEHOST_STDIN'): threading.Thread(target=parent, daemon=True).start()
+tunnel.start(lambda: [i for i in ids() if alive(i)])
 S((os.environ.get('PANEL_BIND','0.0.0.0'),8080), H).serve_forever()

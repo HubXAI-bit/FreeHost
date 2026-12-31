@@ -11,7 +11,7 @@ import java.util.*;
 public class Server extends Service {
     static volatile String status = "Menyiapkan server...";
     private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.2-beta/FreeHost-rootfs-arm64.tar.gz";
-    private Process proc;
+    private java.lang.Process proc;
     private Thread worker;
     private PowerManager.WakeLock lock;
 
@@ -88,7 +88,7 @@ public class Server extends Service {
     }
 
     @Override public void onDestroy() {
-        final Process p = proc;
+        final java.lang.Process p = proc;
         if (p != null) new Thread(() -> {
             try { p.getOutputStream().close(); p.waitFor(40, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { }
             p.destroy();

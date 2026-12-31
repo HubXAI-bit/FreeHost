@@ -42,7 +42,7 @@ def start(i):
     with open(log,'ab') as out:
         PROCS[i] = subprocess.Popen(['php', core+'/src/pocketmine/PocketMine.php', '--data='+path(i),
             '--plugins='+path(i,'plugins')+'/', '--no-wizard', '--disable-readline', '--disable-ansi'],
-            cwd=path(i), stdin=subprocess.PIPE, stdout=out, stderr=out)
+            cwd=core, stdin=subprocess.PIPE, stdout=out, stderr=out)
     STARTED[i] = time.time()
 
 def send(i, cmd):

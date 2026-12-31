@@ -20,7 +20,7 @@ jobs:
           git clone -q --depth 1 https://github.com/proot-me/proot pr && make -C pr/src proot && sudo cp pr/src/proot /usr/local/bin/
       - name: tes di proot arm64
         run: |
-          PROOT_NO_SECCOMP=1 proot -r r -b /dev -b /proc -b /sys -b $PWD/d:/data -w /app /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin PANEL_PASSWORD=testpass123 /usr/bin/python3 -u panel.py > p.log 2>&1 &
+          PROOT_NO_SECCOMP=1 proot -r r -b /dev -b /proc -b /sys -b $PWD/d:/data -w /app /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp PANEL_PASSWORD=testpass123 /usr/bin/python3 -u panel.py > p.log 2>&1 &
           sleep 10
           api(){ curl -sf -u admin:testpass123 -H 'X-FH: 1' "$@"; }
           api -d '{"name":"t","version":"0.15.10"}' localhost:8080/api/create

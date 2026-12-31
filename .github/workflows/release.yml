@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          docker build -t fh .
+          docker build --progress=plain -t fh . > build.log 2>&1 || { echo "::error::$(tail -c 2500 build.log | tr "\n" " ")"; exit 1; }
           docker create --name c fh
           mkdir r d && docker export c | sudo tar x -C r --exclude='dev/*'
           sudo mkdir -p r/dev r/proc r/sys r/data && sudo chown -R $USER r

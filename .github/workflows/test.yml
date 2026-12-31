@@ -16,12 +16,17 @@ jobs:
           for v in 0.14.3 0.15.10; do
             n=$((n+1))
             api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
+            docker cp tests-npc.php fh:/data/$n/plugins/NpcTest.php
             api -d "{\"id\":$n,\"act\":\"start\"}" localhost:8080/api/action
+            sleep 45
+            api -d "{\"id\":$n,\"act\":\"restart\"}" localhost:8080/api/action
             sleep 60
             api -d "{\"id\":$n,\"cmd\":\"menu\"}" localhost:8080/api/cmd
             sleep 5
             api "localhost:8080/api/log?id=$n" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' | tee log.txt
             grep -q "Member: /register" log.txt
+            grep -q "NPC-MADE" log.txt
+            grep -q "NPC-LOADED shop|blok Toko" log.txt
             ! grep -qiE "fatal error|Could not load|Unhandled exception" log.txt
           done
       - if: failure()

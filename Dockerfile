@@ -12,5 +12,5 @@ RUN curl -sfL -o /usr/local/bin/playit https://github.com/playit-cloud/playit-ag
 RUN sed -i 's/packetLimit = 1000;/packetLimit = 20000;/' /opt/core/*/src/raklib/server/SessionManager.php
 COPY tunnel.py panel.py index.html FreeHost.php /app/
 VOLUME /data
-EXPOSE 8080 19132-19136/udp
+EXPOSE 8080 8081 19132-19136/udp
 CMD ["python3","-u","/app/panel.py"]

@@ -68,7 +68,7 @@ def loop(running):
                 STATE.update(status='Mati', link=None, addr={})
             elif not c.get('secret'): claim()
             else:
-                ports = running()
+                ports = running()[:4]
                 if ports != current or (ports and (not agent or agent.poll() is not None)):
                     halt(); agent = None; STATE['addr'] = {}
                     if not ports: STATE['status'] = 'Start dulu servernya'; current = ports

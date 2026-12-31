@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       PANEL_PASSWORD: ${PANEL_PASSWORD:?isi PANEL_PASSWORD}
-    ports: ["${PANEL_BIND:-0.0.0.0}:8080:8080", "19132-19136:19132-19136/udp"]
+    ports: ["${PANEL_BIND:-0.0.0.0}:8080:8080", "8081:8081", "19132-19136:19132-19136/udp"]
     volumes: ["./data:/data"]
   https:
     image: caddy:2

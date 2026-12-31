@@ -33,3 +33,7 @@ Set Owner pertama: pemain `/register`, lalu di Console panel ketik `setrank Nama
 ## V1.4: supaya HP lain bisa join
 - Satu Wi-Fi/hotspot: pakai alamat di Dashboard.
 - Beda jaringan: tekan "Aktifkan join dari internet", setujui di playit.gg (akun gratis), pakai alamat yang muncul. Memakai [playit-agent](https://github.com/playit-cloud/playit-agent) (BSD-2). Lalu lintas lewat server playit; gratis maksimal 4 tunnel UDP.
+
+## V1.5
+- NPC (OP): `/npc teleport [warp]`, `/npc shop [kategori]`, `/npc buy <barang>`, `/npc sell [barang]`, `/npc rank [nama]`, `/npc hapus`. Warp dibuat dengan `/setwarp <nama>`.
+- Mod `.js`/`.modpkg`: pemain mengunduh dari port 8081 lalu memasang di BlockLauncher.

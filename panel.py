@@ -1,4 +1,4 @@
-import socket, tunnel, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
+import socket, tunnel, html, urllib.parse, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from urllib.parse import urlparse, parse_qs
@@ -81,6 +81,11 @@ def install(i, src, name):
     tmp = tempfile.mkdtemp()
     try:
         ext = os.path.splitext(name)[1].lower()
+        mods = path(i,'mods'); os.makedirs(mods, exist_ok=True)
+        safe = re.sub(r'[^\w.+-]','_', name)
+        if ext in ('.js','.modpkg'):
+            shutil.move(src, os.path.join(mods,safe)); os.chmod(os.path.join(mods,safe), 0o644)
+            return 'mod '+safe+' (dipasang pemain lewat BlockLauncher)'
         if ext in ('.php','.phar'): shutil.move(src, os.path.join(tmp,name))
         elif subprocess.call(['unar','-q','-f','-o',tmp,src]) != 0: raise ValueError('Arsip tidak bisa dibuka')
         for d,dirs,files in os.walk(tmp):
@@ -98,11 +103,16 @@ def install(i, src, name):
                 if os.path.exists(out): os.remove(out)
                 subprocess.check_call(['php','-d','phar.readonly=0','-r','$p=new Phar($argv[1]);$p->buildFromDirectory($argv[2]);',out,d])
                 done.append('plugin '+os.path.basename(out)); dirs[:] = []
+            elif 'script' in dirs and glob.glob(os.path.join(glob.escape(d),'script','*.js')):
+                shutil.copy(src, os.path.join(mods,base+'.modpkg')); done.append('mod '+base+'.modpkg'); dirs[:] = []
             else:
                 for n in files:
+                    if n.lower().endswith(('.js','.modpkg')):
+                        out = re.sub(r'[^\w.+-]','_', n)
+                        shutil.copy(os.path.join(d,n), os.path.join(mods,out)); done.append('mod '+out)
                     if n.lower().endswith(('.php','.phar')):
                         shutil.copy(os.path.join(d,n), path(i,'plugins',n)); done.append('plugin '+n)
-        if not done: raise ValueError('Tidak ada map/plugin yang cocok (mod .js/.mcpack hanya jalan di sisi pemain)')
+        if not done: raise ValueError('Tidak ada map, plugin, atau mod .js/.modpkg di dalam file')
         return ', '.join(done)
     finally: shutil.rmtree(tmp, ignore_errors=True)
 
@@ -127,7 +137,7 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(200, [dict(meta(i), id=i, port=19131+i, lan=tunnel.lan_ips() if os.environ.get('FREEHOST_STDIN') else [], public=tunnel.STATE['addr'].get(i), ip=IPS.get('ip') or IPS.setdefault('ip', host_ip()), running=alive(i),
                     uptime=int(time.time()-STARTED[i]) if alive(i) else 0, props=props(i),
                     plugins=[n for n in os.listdir(path(i,'plugins')) if n.endswith(('.php','.phar'))],
-                    worlds=os.listdir(path(i,'worlds'))) for i in ids()])
+                    worlds=os.listdir(path(i,'worlds')), mods=mod_list(i)) for i in ids()])
             if u.path == '/api/tunnel': return self.reply(200, {k: tunnel.STATE[k] for k in ('on','status','link')})
             i = int(q.get('id',['0'])[0])
             if u.path == '/api/log' and i in ids():
@@ -164,7 +174,7 @@ class H(BaseHTTPRequestHandler):
                     if not free: raise ValueError('Maksimal 5 server')
                     if b['version'] not in VERSIONS: raise ValueError('Versi tidak didukung')
                     i = free[0]
-                    for d in ('plugins','worlds'): os.makedirs(path(i,d), exist_ok=True)
+                    for d in ('plugins','worlds','mods'): os.makedirs(path(i,d), exist_ok=True)
                     save_meta(i, {'name':str(b['name'])[:40] or 'Server %d'%i, 'version':b['version'], 'wanted':False})
                     write_props(i, {'server-name':b['name'], 'motd':b['name']})
                     return self.reply(200, {'ok':'Server dibuat', 'id':i})
@@ -187,6 +197,25 @@ class H(BaseHTTPRequestHandler):
 
 class S(ThreadingMixIn, HTTPServer): daemon_threads = True
 
+def mod_list(i): return sorted(os.listdir(path(i,'mods'))) if os.path.isdir(path(i,'mods')) else []
+
+class Mods(BaseHTTPRequestHandler):
+    # halaman unduh mod untuk pemain: hanya membaca folder mods, tanpa login
+    def log_message(self,*a): pass
+    def do_GET(self):
+        want = urllib.parse.unquote(urlparse(self.path).path).strip('/')
+        found = {'%d/%s' % (i,n): path(i,'mods',n) for i in ids() for n in mod_list(i)}
+        if want in found:
+            with open(found[want],'rb') as f: body = f.read()
+            kind = 'application/octet-stream'
+        elif not want:
+            body = ('<meta name="viewport" content="width=device-width"><h1>Mod server</h1>' + ''.join(
+                '<p><a href="/%s">%s</a></p>' % (urllib.parse.quote(k), html.escape(k)) for k in sorted(found))).encode()
+            kind = 'text/html; charset=utf-8'
+        else: return self.send_error(404)
+        self.send_response(200); self.send_header('Content-Type', kind)
+        self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
 def shutdown(*a):
     for i in list(PROCS): stop(i)
     sys.exit(0)
@@ -199,5 +228,6 @@ def parent():
     for i in list(PROCS): stop(i)
     os._exit(0)
 if os.environ.get('FREEHOST_STDIN'): threading.Thread(target=parent, daemon=True).start()
+threading.Thread(target=S(('0.0.0.0',8081), Mods).serve_forever, daemon=True).start()
 tunnel.start(lambda: [i for i in ids() if alive(i)])
 S((os.environ.get('PANEL_BIND','0.0.0.0'),8080), H).serve_forever()

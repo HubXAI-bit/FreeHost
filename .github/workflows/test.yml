@@ -24,3 +24,7 @@ jobs:
             grep -q "Member: /register" log.txt
             ! grep -qiE "fatal error|Could not load|Unhandled exception" log.txt
           done
+      - if: failure()
+        run: |
+          m=$( { docker logs fh; cat log.txt; } 2>&1 | tail -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')
+          echo "::error::$m"

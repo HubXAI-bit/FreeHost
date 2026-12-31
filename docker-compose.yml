@@ -1,0 +1,8 @@
+services:
+  freehost:
+    build: .
+    restart: unless-stopped
+    environment:
+      PANEL_PASSWORD: ${PANEL_PASSWORD:?isi PANEL_PASSWORD}
+    ports: ["8080:8080", "19132-19136:19132-19136/udp"]
+    volumes: ["./data:/data"]

@@ -1,0 +1,179 @@
+import os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from socketserver import ThreadingMixIn
+from urllib.parse import urlparse, parse_qs
+
+DATA, APP, VERSIONS = '/data', '/app', ('0.14.3', '0.15.10')
+PASSWORD = os.environ.get('PANEL_PASSWORD', '')
+LOCK = threading.RLock()
+PROCS, STARTED = {}, {}
+DEFAULTS = {'server-name':'FreeHost Server','motd':'FreeHost Server','max-players':'20','gamemode':'0',
+ 'force-gamemode':'off','difficulty':'1','hardcore':'off','pvp':'on','white-list':'off','spawn-protection':'16',
+ 'view-distance':'8','level-name':'world','level-type':'DEFAULT','level-seed':'','generate-structures':'on',
+ 'spawn-animals':'on','spawn-mobs':'on','allow-flight':'off','announce-player-achievements':'on','auto-save':'on',
+ 'enable-query':'on','enable-rcon':'off'}
+
+def path(i, *p): return os.path.join(DATA, str(i), *p)
+def meta(i):
+    with open(path(i,'meta.json')) as f: return json.load(f)
+def save_meta(i, m):
+    with open(path(i,'meta.json'),'w') as f: json.dump(m, f)
+def ids(): return [i for i in range(1,6) if os.path.exists(path(i,'meta.json'))]
+def props(i):
+    out = dict(DEFAULTS)
+    if os.path.exists(path(i,'server.properties')):
+        with open(path(i,'server.properties')) as f:
+            out.update(l.rstrip('\n').split('=',1) for l in f if '=' in l and not l.startswith('#'))
+    return out
+def write_props(i, new):
+    p = props(i)
+    p.update({k: str(v).replace('\n',' ').replace('\r',' ') for k,v in new.items() if k in DEFAULTS})
+    p['server-port'] = str(19131+i)
+    with open(path(i,'server.properties'),'w') as f: f.write(''.join('%s=%s\n'%kv for kv in p.items()))
+def alive(i): return i in PROCS and PROCS[i].poll() is None
+
+def start(i):
+    if alive(i): return
+    shutil.copy(APP+'/FreeHost.php', path(i,'plugins'))
+    write_props(i, {})
+    log = path(i,'console.log')
+    if os.path.exists(log) and os.path.getsize(log) > 5e6: os.remove(log)
+    core = '/opt/core/' + meta(i)['version']
+    with open(log,'ab') as out:
+        PROCS[i] = subprocess.Popen(['php', core+'/src/pocketmine/PocketMine.php', '--data='+path(i),
+            '--plugins='+path(i,'plugins')+'/', '--no-wizard', '--disable-readline', '--disable-ansi'],
+            cwd=path(i), stdin=subprocess.PIPE, stdout=out, stderr=out)
+    STARTED[i] = time.time()
+
+def send(i, cmd):
+    if alive(i):
+        PROCS[i].stdin.write((cmd.replace('\n',' ')+'\n').encode()); PROCS[i].stdin.flush()
+
+def stop(i):
+    if not alive(i): return
+    send(i, 'stop')
+    try: PROCS[i].wait(30)
+    except subprocess.TimeoutExpired: PROCS[i].kill()
+
+def watchdog():
+    while True:
+        with LOCK:
+            for i in ids():
+                if meta(i).get('wanted') and not alive(i): start(i)
+        time.sleep(5)
+
+def install(i, src, name):
+    tmp = tempfile.mkdtemp()
+    try:
+        ext = os.path.splitext(name)[1].lower()
+        if ext in ('.php','.phar'): shutil.move(src, os.path.join(tmp,name))
+        elif subprocess.call(['unar','-q','-f','-o',tmp,src]) != 0: raise ValueError('Arsip tidak bisa dibuka')
+        for d,dirs,files in os.walk(tmp):
+            for n in dirs+files:
+                if os.path.islink(os.path.join(d,n)): os.remove(os.path.join(d,n))
+        base = re.sub(r'[^\w-]','_', os.path.splitext(name)[0])[:40] or 'upload'
+        done = []
+        for d,dirs,files in os.walk(tmp):
+            if 'level.dat' in files:
+                if 'db' in dirs: raise ValueError('Map LevelDB (format HP) belum didukung. Pakai map Anvil/McRegion.')
+                shutil.rmtree(path(i,'worlds',base), ignore_errors=True)
+                shutil.copytree(d, path(i,'worlds',base)); done.append('map '+base); dirs[:] = []
+            elif 'plugin.yml' in files:
+                out = path(i,'plugins',base+str(len(done))+'.phar')
+                if os.path.exists(out): os.remove(out)
+                subprocess.check_call(['php','-d','phar.readonly=0','-r','$p=new Phar($argv[1]);$p->buildFromDirectory($argv[2]);',out,d])
+                done.append('plugin '+os.path.basename(out)); dirs[:] = []
+            else:
+                for n in files:
+                    if n.lower().endswith(('.php','.phar')):
+                        shutil.copy(os.path.join(d,n), path(i,'plugins',n)); done.append('plugin '+n)
+        if not done: raise ValueError('Tidak ada map/plugin yang cocok (mod .js/.mcpack hanya jalan di sisi pemain)')
+        return ', '.join(done)
+    finally: shutil.rmtree(tmp, ignore_errors=True)
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def reply(self, code, body, kind='application/json'):
+        if kind == 'application/json': body = json.dumps(body).encode()
+        self.send_response(code); self.send_header('Content-Type', kind)
+        if code == 401: self.send_header('WWW-Authenticate','Basic realm="FreeHost"')
+        self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+    def authed(self):
+        ok = 'Basic '+base64.b64encode(('admin:'+PASSWORD).encode()).decode()
+        if self.headers.get('Authorization') == ok: return True
+        time.sleep(1); self.reply(401, {'error':'login'}); return False
+    def do_GET(self):
+        if not self.authed(): return
+        u = urlparse(self.path); q = parse_qs(u.query)
+        if u.path == '/':
+            with open(APP+'/index.html','rb') as f: return self.reply(200, f.read(), 'text/html; charset=utf-8')
+        with LOCK:
+            if u.path == '/api/list':
+                return self.reply(200, [dict(meta(i), id=i, port=19131+i, running=alive(i),
+                    uptime=int(time.time()-STARTED[i]) if alive(i) else 0, props=props(i),
+                    plugins=[n for n in os.listdir(path(i,'plugins')) if n.endswith(('.php','.phar'))],
+                    worlds=os.listdir(path(i,'worlds'))) for i in ids()])
+            i = int(q.get('id',['0'])[0])
+            if u.path == '/api/log' and i in ids():
+                text = b''
+                if os.path.exists(path(i,'console.log')):
+                    with open(path(i,'console.log'),'rb') as f:
+                        f.seek(max(0, os.path.getsize(path(i,'console.log'))-12000)); text = f.read()
+                return self.reply(200, {'log': text.decode('utf-8','replace')})
+        self.reply(404, {'error':'Tidak ditemukan'})
+    def do_POST(self):
+        if not self.authed(): return
+        if self.headers.get('X-FH') != '1': return self.reply(403, {'error':'Ditolak'})
+        u = urlparse(self.path); size = int(self.headers.get('Content-Length',0))
+        try:
+            if u.path == '/api/upload':
+                q = parse_qs(u.query); i = int(q['id'][0])
+                if i not in ids() or size > 200*1024*1024: raise ValueError('Server tidak ada atau file di atas 200 MB')
+                name = os.path.basename(q['name'][0])
+                with tempfile.NamedTemporaryFile(suffix=os.path.splitext(name)[1], delete=False) as f:
+                    left = size
+                    while left:
+                        c = self.rfile.read(min(left,65536))
+                        if not c: raise ValueError('Upload terputus')
+                        f.write(c); left -= len(c)
+                try:
+                    with LOCK: msg = install(i, f.name, name)
+                finally:
+                    if os.path.exists(f.name): os.remove(f.name)
+                return self.reply(200, {'ok':'Terpasang: '+msg+'. Restart server.'})
+            b = json.loads(self.rfile.read(size).decode())
+            with LOCK:
+                if u.path == '/api/create':
+                    free = [n for n in range(1,6) if n not in ids()]
+                    if not free: raise ValueError('Maksimal 5 server')
+                    if b['version'] not in VERSIONS: raise ValueError('Versi tidak didukung')
+                    i = free[0]
+                    for d in ('plugins','worlds'): os.makedirs(path(i,d), exist_ok=True)
+                    save_meta(i, {'name':str(b['name'])[:40] or 'Server %d'%i, 'version':b['version'], 'wanted':False})
+                    write_props(i, {'server-name':b['name'], 'motd':b['name']})
+                    return self.reply(200, {'ok':'Server dibuat', 'id':i})
+                i = int(b['id'])
+                if i not in ids(): raise ValueError('Server tidak ada')
+                if u.path == '/api/cmd': send(i, b['cmd'])
+                elif u.path == '/api/props': write_props(i, b['props'])
+                elif u.path == '/api/action':
+                    a = b['act']; m = meta(i)
+                    if a in ('stop','restart','delete'): stop(i)
+                    if a == 'delete': shutil.rmtree(path(i)); PROCS.pop(i,None)
+                    else:
+                        m['wanted'] = a != 'stop'; save_meta(i,m)
+                        if m['wanted']: start(i)
+                else: raise ValueError('Tidak dikenal')
+            self.reply(200, {'ok':'Berhasil'})
+        except Exception as e: self.reply(400, {'error':str(e)})
+
+class S(ThreadingMixIn, HTTPServer): daemon_threads = True
+
+def shutdown(*a):
+    for i in list(PROCS): stop(i)
+    sys.exit(0)
+
+if len(PASSWORD) < 8: sys.exit('PANEL_PASSWORD minimal 8 karakter')
+signal.signal(signal.SIGTERM, shutdown)
+threading.Thread(target=watchdog, daemon=True).start()
+S(('0.0.0.0',8080), H).serve_forever()

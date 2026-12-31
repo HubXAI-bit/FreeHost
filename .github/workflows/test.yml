@@ -1,0 +1,26 @@
+name: test
+on: [push]
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t fh .
+      - name: boot kedua versi
+        run: |
+          docker run -d --name fh -e PANEL_PASSWORD=testpass123 -p 8080:8080 fh
+          sleep 3
+          api(){ curl -sf -u admin:testpass123 -H 'X-FH: 1' "$@"; }
+          n=0
+          for v in 0.14.3 0.15.10; do
+            n=$((n+1))
+            api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
+            api -d "{\"id\":$n,\"act\":\"start\"}" localhost:8080/api/action
+            sleep 60
+            api -d "{\"id\":$n,\"cmd\":\"menu\"}" localhost:8080/api/cmd
+            sleep 5
+            api "localhost:8080/api/log?id=$n" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' | tee log.txt
+            grep -q "Member: /register" log.txt
+            ! grep -qiE "fatal error|Could not load|Unhandled exception" log.txt
+          done

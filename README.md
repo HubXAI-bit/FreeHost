@@ -1,1 +1,18 @@
-# FreeHost
+# FreeHost V1 beta
+Panel hosting server MCPE **0.14.3** dan **0.15.10** (core: Genisys), maksimal 5 server.
+
+## Pasang (VPS Linux atau PC yang menyala terus)
+    git clone https://github.com/HubXAI-bit/FreeHost && cd FreeHost
+    PANEL_PASSWORD='ganti-sandi-ini' docker compose up -d --build
+
+Buka `http://IP-SERVER:8080`, user `admin`. Buka port TCP 8080 dan UDP 19132-19136.
+
+## 24/7
+Server yang mati otomatis dinyalakan lagi, dan container hidup lagi setelah reboot. FreeHost **tidak menyediakan mesin**: online 24/7 hanya kalau mesinmu menyala 24/7.
+
+## Batasan beta
+- Panel memakai HTTP; untuk internet publik, pasang HTTPS (reverse proxy).
+- Face login = cocokkan wajah skin + ID perangkat, bukan kamera.
+- Scoreboard berupa teks di layar (client lama tidak punya scoreboard).
+- Map LevelDB dari HP dan mod .js/.mcpack tidak didukung.
+- Plugin yang diunggah bisa menjalankan kode apa pun: pasang hanya dari sumber tepercaya.

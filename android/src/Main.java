@@ -21,13 +21,14 @@ public class Main extends Activity {
         web.getSettings().setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onReceivedHttpAuthRequest(WebView v, final HttpAuthHandler h, String host, String realm) {
+                if (local() && host.equals("127.0.0.1") && h.useHttpAuthUsernamePassword()) { h.proceed("admin", Server.password(Main.this)); return; }
                 ask("Sandi panel", "", true, new Answer() {
                     public void ok(String s) { h.proceed("admin", s); }
                     public void cancel() { h.cancel(); address(); }
                 });
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) address();
+                if (r.isForMainFrame() && !local()) address();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -40,7 +41,7 @@ public class Main extends Activity {
             }
         });
         String url = getPreferences(0).getString("url", "");
-        if (url.isEmpty()) address(); else web.loadUrl(url);
+        if (local()) startLocal(); else if (url.isEmpty()) choose(); else web.loadUrl(url);
     }
 
     interface Answer { void ok(String s); void cancel(); }
@@ -62,7 +63,8 @@ public class Main extends Activity {
             public void ok(String s) {
                 if (s.isEmpty()) return;
                 if (!s.startsWith("http")) s = "http://" + s;
-                getPreferences(0).edit().putString("url", s).apply();
+                stopService(new Intent(Main.this, Server.class));
+                getPreferences(0).edit().putString("url", s).putBoolean("local", false).apply();
                 web.loadUrl(s);
             }
             public void cancel() { }
@@ -75,9 +77,40 @@ public class Main extends Activity {
         picker = null;
     }
 
+    private boolean local() { return getPreferences(0).getBoolean("local", false); }
+
+    private void choose() {
+        new AlertDialog.Builder(this).setTitle("Server berjalan di mana?")
+            .setItems(new String[]{"Di HP ini (unduh data sekali, pakai Wi-Fi)", "Server sendiri (isi alamat)"}, (d, w) -> {
+                if (w == 1) { address(); return; }
+                getPreferences(0).edit().putBoolean("local", true).apply();
+                startLocal();
+            }).show();
+    }
+
+    private void startLocal() {
+        startForegroundService(new Intent(this, Server.class));
+        web.postDelayed(new Runnable() {
+            public void run() {
+                if (!local()) return;
+                new Thread(() -> {
+                    boolean up;
+                    try (java.net.Socket s = new java.net.Socket("127.0.0.1", 8080)) { up = true; } catch (Exception e) { up = false; }
+                    final boolean ready = up;
+                    web.post(() -> {
+                        if (ready) web.loadUrl("http://127.0.0.1:8080");
+                        else { web.loadData("<h2>FreeHost</h2><p>" + Uri.encode(Server.status) + "</p>", "text/html", null); web.postDelayed(this, 2000); }
+                    });
+                }).start();
+            }
+        }, 500);
+    }
+
     @Override public void onBackPressed() {
-        new AlertDialog.Builder(this).setItems(new String[]{"Muat ulang", "Ganti alamat", "Keluar"}, (d, w) -> {
-            if (w == 0) web.reload(); else if (w == 1) address(); else finish();
+        new AlertDialog.Builder(this).setItems(new String[]{"Muat ulang", "Ganti mode server", "Matikan server HP", "Keluar"}, (d, w) -> {
+            if (w == 0) { if (local()) startLocal(); else web.reload(); }
+            else if (w == 1) choose();
+            else { if (w == 2) stopService(new Intent(this, Server.class)); finish(); }
         }).show();
     }
 }

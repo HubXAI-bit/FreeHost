@@ -22,3 +22,7 @@ Server yang mati otomatis dinyalakan lagi, dan container hidup lagi setelah rebo
 
 ## Aplikasi Android
 Unduh `FreeHost-v1-beta.apk` di halaman Releases, lalu isi alamat panel (pakai `https://...` jika HTTPS aktif). Tombol kembali membuka menu ganti alamat.
+
+## V1.1: server di HP (tanpa VPS)
+Android 8+ arm64. Pasang APK, pilih "Di HP ini". Data server diunduh sekali. Teman di Wi-Fi yang sama masuk lewat `IP-HP:19132`.
+Memakai [proot Termux](https://github.com/termux/proot) (GPL-2.0).

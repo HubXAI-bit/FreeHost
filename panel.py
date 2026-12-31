@@ -176,4 +176,9 @@ def shutdown(*a):
 if len(PASSWORD) < 8: sys.exit('PANEL_PASSWORD minimal 8 karakter')
 signal.signal(signal.SIGTERM, shutdown)
 threading.Thread(target=watchdog, daemon=True).start()
-S(('0.0.0.0',8080), H).serve_forever()
+def parent():
+    sys.stdin.read()
+    for i in list(PROCS): stop(i)
+    os._exit(0)
+if os.environ.get('FREEHOST_STDIN'): threading.Thread(target=parent, daemon=True).start()
+S((os.environ.get('PANEL_BIND','0.0.0.0'),8080), H).serve_forever()

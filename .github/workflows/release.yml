@@ -13,8 +13,8 @@ jobs:
           exec 3>&1 > build.log 2>&1
           trap 'echo "::error::$BASH_COMMAND :: $(tail -c 1800 build.log | tr "\n" " ")" >&3' ERR
           docker build -t fh .
-          docker create --name c fh
-          mkdir r d && docker export c | sudo tar x -C r --exclude='dev/*'
+          docker create --name fhx fh
+          mkdir r d && docker export fhx | sudo tar x -C r --exclude='dev/*'
           sudo mkdir -p r/dev r/proc r/sys r/data && sudo chown -R $USER r
           sudo apt-get update -qq && sudo apt-get install -y -qq proot
       - name: tes di proot arm64

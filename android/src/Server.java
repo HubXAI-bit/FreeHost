@@ -10,7 +10,7 @@ import java.util.*;
 
 public class Server extends Service {
     static volatile String status = "Menyiapkan server...";
-    private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.2-beta/FreeHost-rootfs-arm64.tar.gz";
+    private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.3-beta/FreeHost-rootfs-arm64.tar.gz";
     private java.lang.Process proc;
     private Thread worker;
     private PowerManager.WakeLock lock;
@@ -45,20 +45,23 @@ public class Server extends Service {
                 out.setExecutable(true);
             }
             File ok = new File(fs, ".ok");
-            if (!ok.exists()) {
+            String want, have = "";
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("rootfs.sha256")))) { want = r.readLine().trim(); }
+            if (ok.exists()) try (BufferedReader r = new BufferedReader(new FileReader(ok))) { have = String.valueOf(r.readLine()); }
+            if (!want.equals(have)) {
+                new ProcessBuilder("/system/bin/rm", "-rf", fs.getPath()).start().waitFor();
                 File tar = new File(root, "rootfs.tar.gz");
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 status = "Mengunduh data server...";
                 try (InputStream in = new URL(URL_ROOTFS).openStream(); OutputStream o = new FileOutputStream(tar)) { copy(in, o, md); }
                 StringBuilder hex = new StringBuilder();
                 for (byte b : md.digest()) hex.append(String.format("%02x", b));
-                String want = new BufferedReader(new InputStreamReader(getAssets().open("rootfs.sha256"))).readLine().trim();
                 if (!want.contentEquals(hex)) throw new IOException("unduhan rusak, coba lagi");
                 status = "Memasang data server, tunggu beberapa menit...";
                 fs.mkdirs();
                 if (new ProcessBuilder("/system/bin/tar", "-xzf", tar.getPath(), "-C", fs.getPath()).redirectErrorStream(true)
                         .redirectOutput(new File(root, "panel.log")).start().waitFor() != 0) throw new IOException("gagal memasang");
-                tar.delete(); ok.createNewFile();
+                tar.delete(); try (Writer w = new FileWriter(ok)) { w.write(want); }
             }
             status = "Menyalakan panel...";
             ProcessBuilder pb = new ProcessBuilder(bin + "/proot", "--kill-on-exit", "--link2symlink", "-r", fs.getPath(),

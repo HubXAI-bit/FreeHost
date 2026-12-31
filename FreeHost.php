@@ -21,15 +21,35 @@ use pocketmine\level\Position;
 use pocketmine\nbt\tag\{CompoundTag, ListTag, DoubleTag, FloatTag, ByteTag};
 
 class Main extends PluginBase implements Listener{
-	const RANKS = ["Member", "VIP", "MVP", "Admin"];
-	const SHOP = ["roti" => [297, 8, 40], "besi" => [265, 4, 100], "diamond" => [264, 1, 250], "kayu" => [17, 16, 30]];
-	private $db = [], $in = [], $tpa = [], $hideBoard = [];
+	const RANKS = [
+		"Owner"=>["4",5000,"Developer server, akses penuh"], "Admin"=>["c",3000,"Di-OP oleh Owner, kelola server"],
+		"Manager"=>["6",2000,"Staf pengelola (tanpa OP)"], "Moderator"=>["2",1800,"Staf penjaga chat (tanpa OP)"],
+		"Helper"=>["a",1500,"Staf bantuan (tanpa OP)"], "Builder"=>["e",1400,"Pembangun map"],
+		"YouTuber"=>["c",1300,"Kreator video"], "Partner"=>["d",1200,"Rekan server"],
+		"Sultan"=>["6",1100,"Donatur tertinggi"], "Legend"=>["e",1000,"Pemain legendaris"],
+		"Mythic"=>["5",900,"Pemain mitos"], "Hero"=>["9",800,"Pahlawan server"],
+		"MVP+"=>["b",700,"MVP tingkat atas"], "MVP"=>["b",600,"Pemain terbaik"],
+		"VIP+"=>["a",500,"VIP tingkat atas"], "VIP"=>["a",400,"Anggota VIP"],
+		"Elite"=>["3",350,"Pemain elite"], "Warrior"=>["4",300,"Petarung"],
+		"Miner"=>["8",250,"Penambang"], "Member"=>["7",200,"Pemain biasa"]];
+	// nama => [id, jumlah, harga]
+	const SHOP = [
+		"blok"=>["batu"=>[1,16,40],"rumput"=>[2,16,30],"tanah"=>[3,16,16],"cobble"=>[4,16,32],"papan"=>[5,16,30],"pasir"=>[12,16,30],"kerikil"=>[13,16,30],"kayu"=>[17,16,60],"kaca"=>[20,16,60],"wool"=>[35,16,80],"bata"=>[45,16,120],"rakbuku"=>[47,4,100],"obsidian"=>[49,4,200],"obor"=>[50,16,40],"tangga"=>[65,16,40],"glowstone"=>[89,8,120]],
+		"alat"=>["pickbatu"=>[274,1,50],"pickbesi"=>[257,1,200],"pickdiamond"=>[278,1,900],"kapakbesi"=>[258,1,200],"kapakdiamond"=>[279,1,900],"sekopbesi"=>[256,1,100],"cangkulbesi"=>[292,1,150],"gunting"=>[359,1,100],"pemantik"=>[259,1,80],"pancing"=>[346,1,80],"ember"=>[325,1,150],"kompas"=>[345,1,100],"jam"=>[347,1,150]],
+		"senjata"=>["pedangbatu"=>[272,1,60],"pedangbesi"=>[267,1,200],"pedangdiamond"=>[276,1,700],"busur"=>[261,1,150],"panah"=>[262,16,60]],
+		"armor"=>["helmkulit"=>[298,1,60],"bajukulit"=>[299,1,100],"celanakulit"=>[300,1,90],"sepatukulit"=>[301,1,50],"helmbesi"=>[306,1,250],"bajubesi"=>[307,1,400],"celanabesi"=>[308,1,350],"sepatubesi"=>[309,1,200],"helmdiamond"=>[310,1,1200],"bajudiamond"=>[311,1,2000],"celanadiamond"=>[312,1,1700],"sepatudiamond"=>[313,1,1000]],
+		"makanan"=>["apel"=>[260,8,40],"roti"=>[297,8,40],"steak"=>[364,8,80],"babi"=>[320,8,80],"ayam"=>[366,8,70],"wortel"=>[391,8,30],"kentang"=>[393,8,40],"apelemas"=>[322,1,300],"kue"=>[354,1,100],"semangka"=>[360,16,30]],
+		"material"=>["batubara"=>[263,8,80],"besi"=>[265,4,100],"emas"=>[266,4,160],"diamond"=>[264,1,250],"emerald"=>[388,1,300],"redstone"=>[331,16,80],"stik"=>[280,16,20],"benang"=>[287,8,60],"kulit"=>[334,8,80],"mesiu"=>[289,8,90]],
+		"lainnya"=>["kasur"=>[355,1,100],"papantulis"=>[323,4,40],"perahu"=>[333,1,80],"minecart"=>[328,1,150],"rel"=>[66,16,100],"bibit"=>[6,4,40],"benih"=>[295,16,20],"pelana"=>[329,1,500],"tnt"=>[46,4,300]]];
+	const SELL = ["tanah","cobble","pasir","kerikil","kayu","batubara","besi","emas","diamond","emerald","benang","kulit","mesiu"];
+	const COLORS = ["0"=>[0,0,0],"1"=>[0,0,170],"2"=>[0,170,0],"3"=>[0,170,170],"4"=>[170,0,0],"5"=>[170,0,170],"6"=>[255,170,0],"7"=>[170,170,170],"8"=>[85,85,85],"9"=>[85,85,255],"a"=>[85,255,85],"b"=>[85,255,255],"c"=>[255,85,85],"d"=>[255,85,255],"e"=>[255,255,85],"f"=>[255,255,255]];
+	private $db = [], $in = [], $tpa = [], $hideBoard = [], $pending = [];
 
 	public function onEnable(){
 		@mkdir($this->getDataFolder(), 0777, true);
 		$f = $this->getDataFolder() . "users.json";
 		$this->db = is_file($f) ? json_decode(file_get_contents($f), true) : [];
-		foreach(["register","login","facelogin","money","pay","top","daily","shop","buy","rank","setrank","setmoney","tpa","tpahere","tpaccept","tpdeny","sethome","home","lobby","npc","heal","board","menu","pluginlist"] as $c){
+		foreach(["register","login","facelogin","money","pay","top","daily","shop","buy","rank","setrank","setmoney","tpa","tpahere","tpaccept","tpdeny","sethome","home","lobby","npc","heal","fly","ranks","sell","board","menu","pluginlist"] as $c){
 			$this->getServer()->getCommandMap()->register("freehost", new PluginCommand($c, $this));
 		}
 		$this->getServer()->getPluginManager()->registerEvents($this, $this);
@@ -46,13 +66,14 @@ class Main extends PluginBase implements Listener{
 
 	public function onCommand(CommandSender $s, Command $cmd, $label, array $a){
 		$c = $cmd->getName();
-		if($c === "menu"){ $s->sendMessage("Member: /register /login /facelogin /money /pay /top /daily /shop /buy /rank /tpa /tpahere /tpaccept /tpdeny /sethome /home /lobby /board /pluginlist\nAdmin: /setrank /setmoney /npc /heal /gamemode /give /kill /kick /ban /op"); return true; }
+		if($c === "menu"){ $s->sendMessage("Member: /register /login /facelogin /money /pay /top /daily /shop /buy /sell /rank /ranks /tpa /tpahere /tpaccept /tpdeny /sethome /home /lobby /board /pluginlist\nOwner/Admin: /setrank <pemain> <rank> /fly /setmoney /npc /heal /gamemode /give /kill /kick /ban /op"); return true; }
 		if($c === "pluginlist"){ $s->sendMessage("Plugin: " . implode(", ", array_keys($this->getServer()->getPluginManager()->getPlugins()))); return true; }
-		if($c === "setrank" || $c === "setmoney"){
-			if(!$s->isOp()) $s->sendMessage("Khusus admin");
-			elseif(count($a) < 2 || !isset($this->db[$n = strtolower($a[0])])) $s->sendMessage("/$c <pemain terdaftar> <nilai>");
-			elseif($c === "setrank" && !in_array($a[1], self::RANKS)) $s->sendMessage("Rank: " . implode(", ", self::RANKS));
-			else{ $this->db[$n][$c === "setrank" ? "rank" : "money"] = $c === "setrank" ? $a[1] : max(0, (int) $a[1]); $this->save(); $s->sendMessage("Tersimpan"); }
+		if($c === "ranks"){ foreach(self::RANKS as $k => $v) $s->sendMessage("§{$v[0]}$k §f- {$v[2]} (harian {$v[1]})"); return true; }
+		if($c === "setrank"){ $this->setRank($s, $a); return true; }
+		if($c === "setmoney"){
+			if(!$s->isOp()) $s->sendMessage("Khusus Owner/Admin");
+			elseif(count($a) < 2 || !isset($this->db[$n = strtolower($a[0])])) $s->sendMessage("/setmoney <pemain terdaftar> <jumlah>");
+			else{ $this->db[$n]["money"] = max(0, (int) $a[1]); $this->save(); $s->sendMessage("Tersimpan"); }
 			return true;
 		}
 		if(!($s instanceof Player)){ $s->sendMessage("Perintah ini untuk pemain"); return true; }
@@ -60,11 +81,11 @@ class Main extends PluginBase implements Listener{
 		if($c === "register"){
 			if(isset($this->db[$n])) $s->sendMessage("Sudah terdaftar, pakai /login");
 			elseif(!isset($a[0]) || strlen($a[0]) < 6) $s->sendMessage("/register <sandi minimal 6 huruf>");
-			else{ $this->db[$n] = ["pw" => password_hash($a[0], PASSWORD_DEFAULT), "money" => 500, "rank" => "Member", "face" => "", "daily" => 0, "home" => null]; $this->save(); $this->in[$n] = true; $s->sendMessage("Terdaftar. Aktifkan /facelogin kalau mau masuk otomatis."); }
+			else{ $this->db[$n] = ["pw" => password_hash($a[0], PASSWORD_DEFAULT), "money" => 500, "rank" => "Member", "face" => $this->face($s), "daily" => 0, "home" => null]; $this->save(); $this->in[$n] = true; $s->sendMessage("Terdaftar. Face login aktif untuk perangkat ini."); }
 			return true;
 		}
 		if($c === "login"){
-			if(isset($this->db[$n], $a[0]) && password_verify($a[0], $this->db[$n]["pw"])){ $this->in[$n] = true; $s->sendMessage("Login berhasil"); }
+			if(isset($this->db[$n], $a[0]) && password_verify($a[0], $this->db[$n]["pw"])){ $this->in[$n] = true; $this->db[$n]["face"] = $this->face($s); $this->save(); $s->sendMessage("Login berhasil"); }
 			else $s->sendMessage("Sandi salah atau belum /register");
 			return true;
 		}
@@ -72,9 +93,9 @@ class Main extends PluginBase implements Listener{
 		$u = &$this->db[$n];
 		$t = isset($a[0]) ? $this->getServer()->getPlayer($a[0]) : null;
 		switch($c){
-			case "facelogin": $u["face"] = $u["face"] === "" ? $this->face($s) : ""; $s->sendMessage("Face login " . ($u["face"] === "" ? "mati" : "aktif")); break;
+			case "facelogin": $u["nofl"] = empty($u["nofl"]); $s->sendMessage("Face login " . ($u["nofl"] ? "mati" : "aktif")); break;
 			case "money": $s->sendMessage("Uang: " . $u["money"]); break;
-			case "rank": $s->sendMessage("Rank: " . $u["rank"]); break;
+			case "rank": $r = $this->rankOf($n); $s->sendMessage("Rank: $r - " . self::RANKS[$r][2]); break;
 			case "pay":
 				$x = (int) ($a[1] ?? 0);
 				if(!$t || $t === $s || !isset($this->db[$this->key($t)]) || $x < 1 || $x > $u["money"]) $s->sendMessage("/pay <pemain online> <jumlah>");
@@ -86,13 +107,33 @@ class Main extends PluginBase implements Listener{
 				break;
 			case "daily":
 				if(time() - $u["daily"] < 86400) $s->sendMessage("Hadiah harian sudah diambil");
-				else{ $u["daily"] = time(); $u["money"] += 200; $s->sendMessage("+200"); }
+				else{ $u["daily"] = time(); $v = self::RANKS[$this->rankOf($n)][1]; $u["money"] += $v; $s->sendMessage("+$v"); }
 				break;
-			case "shop": foreach(self::SHOP as $k => $v) $s->sendMessage("/buy $k : {$v[1]} buah, harga {$v[2]}"); break;
-			case "buy":
-				$v = self::SHOP[$a[0] ?? ""] ?? null;
-				if(!$v || $u["money"] < $v[2]) $s->sendMessage("Barang tidak ada atau uang kurang");
-				else{ $u["money"] -= $v[2]; $s->getInventory()->addItem(Item::get($v[0], 0, $v[1])); $s->sendMessage("Dibeli"); }
+			case "shop":
+				$k = strtolower($a[0] ?? "");
+				if(!isset(self::SHOP[$k])) $s->sendMessage("Kategori: " . implode(", ", array_keys(self::SHOP)) . "\nKetik /shop <kategori>");
+				else{ $list = []; foreach(self::SHOP[$k] as $i => $v) $list[] = "$i x{$v[1]} \${$v[2]}"; $s->sendMessage(implode(" | ", $list) . "\n/buy <nama> [paket] , /sell <nama> [jumlah]"); }
+				break;
+			case "buy": case "sell":
+				$k = strtolower($a[0] ?? ""); $v = null;
+				foreach(self::SHOP as $items) if(isset($items[$k])) $v = $items[$k];
+				if(!$v){ $s->sendMessage("Barang tidak ada, lihat /shop"); break; }
+				if($s->getGamemode() !== 0){ $s->sendMessage("Shop hanya untuk mode Survival"); break; }
+				$inv = $s->getInventory();
+				if($c === "buy"){
+					$q = max(1, min(10, (int) ($a[1] ?? 1))); $item = Item::get($v[0], 0, $v[1] * $q);
+					if($u["money"] < $v[2] * $q) $s->sendMessage("Uang kurang");
+					elseif(!$inv->canAddItem($item)) $s->sendMessage("Inventory penuh");
+					else{ $u["money"] -= $v[2] * $q; $inv->addItem($item); $s->sendMessage("Dibeli"); }
+				}else{
+					if(!in_array($k, self::SELL)){ $s->sendMessage("Bisa dijual: " . implode(", ", self::SELL)); break; }
+					$have = 0;
+					foreach($inv->getContents() as $i) if($i->getId() === $v[0] && $i->getDamage() === 0) $have += $i->getCount();
+					$q = isset($a[1]) ? min($have, max(0, (int) $a[1])) : $have;
+					$gain = (int) floor($q * $v[2] / $v[1] / 2);
+					if($gain < 1) $s->sendMessage("Barang kurang");
+					else{ $inv->removeItem(Item::get($v[0], 0, $q)); $u["money"] += $gain; $s->sendMessage("Terjual $q, +$gain"); }
+				}
 				break;
 			case "tpa": case "tpahere":
 				if(!$t || $t === $s) $s->sendMessage("/$c <pemain>");
@@ -113,11 +154,60 @@ class Main extends PluginBase implements Listener{
 				break;
 			case "lobby": $s->teleport($this->getServer()->getDefaultLevel()->getSafeSpawn()); break;
 			case "board": if(isset($this->hideBoard[$n])) unset($this->hideBoard[$n]); else $this->hideBoard[$n] = true; break;
+			case "fly":
+				if(!$s->isOp()) $s->sendMessage("Khusus OP (Owner/Admin)");
+				elseif($s->getGamemode() !== 0) $s->sendMessage("Fly hanya perlu di Survival");
+				else{ $s->setAllowFlight(!$s->getAllowFlight()); $s->sendMessage("Fly " . ($s->getAllowFlight() ? "aktif, tekan lompat dua kali" : "mati")); }
+				break;
 			case "heal": if($s->isOp()) $s->setHealth($s->getMaxHealth()); else $s->sendMessage("Khusus admin"); break;
 			case "npc": $s->isOp() ? $this->npc($s, implode(" ", $a)) : $s->sendMessage("Khusus admin"); break;
 		}
 		$this->save();
 		return true;
+	}
+
+	private function rankOf($n){ $r = $this->db[$n]["rank"] ?? "Member"; return isset(self::RANKS[$r]) ? $r : "Member"; }
+
+	private function setRank(CommandSender $s, array $a){
+		$want = array_pop($a); $rank = null;
+		foreach(self::RANKS as $k => $v) if(strcasecmp($k, (string) $want) === 0) $rank = $k;
+		$n = strtolower(implode(" ", $a));
+		$me = $s instanceof Player ? $this->key($s) : null;
+		$owner = $me === null || (isset($this->in[$me]) && $this->rankOf($me) === "Owner");
+		$staff = ["Owner", "Admin"];
+		if(!$owner && !$s->isOp()){ $s->sendMessage("Khusus Owner/Admin"); return; }
+		if($rank === null || !isset($this->db[$n])){ $s->sendMessage("/setrank <pemain yang sudah register> <rank>, daftar: /ranks"); return; }
+		$old = $this->rankOf($n);
+		if(!$owner && (in_array($rank, $staff) || in_array($old, $staff))){ $s->sendMessage("Hanya Owner yang bisa mengatur Owner/Admin"); return; }
+		$this->db[$n]["rank"] = $rank; $this->save();
+		$t = $this->getServer()->getPlayerExact($n);
+		if(in_array($rank, $staff)) $this->getServer()->addOp($n);
+		elseif(in_array($old, $staff)){
+			$this->getServer()->removeOp($n);
+			if($t && $t->getGamemode() === 0) $t->setAllowFlight(false);
+		}
+		if($t) $t->sendMessage("Rank kamu sekarang $rank");
+		$s->sendMessage("Rank $n: $rank");
+	}
+
+	private function welcome(Player $p){
+		$n = $this->key($p); $skin = $p->getSkinData();
+		$info = [1 => "§fSelamat datang", 2 => "§e" . $p->getName(), 4 => "§fRank : " . $this->rankOf($n),
+			6 => isset($this->in[$n]) ? "§aFace login berhasil" : (isset($this->db[$n]) ? "§cKetik /login <sandi>" : "§cKetik /register <sandi>")];
+		for($y = 0; $y < 8; $y++){
+			$line = "";
+			for($x = 0; $x < 8 && strlen($skin) >= 8192; $x++){
+				$o = ((8 + $y) * 64 + 8 + $x) * 4; $hat = $o + 128;
+				if(ord($skin[$hat + 3]) > 127) $o = $hat;
+				$best = "f"; $min = PHP_INT_MAX;
+				foreach(self::COLORS as $code => $c){
+					$d = pow(ord($skin[$o]) - $c[0], 2) + pow(ord($skin[$o + 1]) - $c[1], 2) + pow(ord($skin[$o + 2]) - $c[2], 2);
+					if($d < $min){ $min = $d; $best = $code; }
+				}
+				$line .= "§" . $best . "█";
+			}
+			$p->sendMessage($line . "  " . ($info[$y] ?? ""));
+		}
 	}
 
 	private function npc(Player $p, $name){
@@ -139,18 +229,20 @@ class Main extends PluginBase implements Listener{
 	}
 
 	public function tickBoard(){
-		foreach($this->getServer()->getOnlinePlayers() as $p){
+		$pad = "\n" . str_repeat(" ", 40); $srv = $this->getServer();
+		foreach($srv->getOnlinePlayers() as $p){
 			$n = $this->key($p);
+			if(isset($this->pending[$n]) && --$this->pending[$n] <= 0){ unset($this->pending[$n]); $this->welcome($p); }
 			if(!isset($this->in[$n])) $p->sendPopup(isset($this->db[$n]) ? "/login <sandi>" : "/register <sandi>");
-			elseif(!isset($this->hideBoard[$n])) $p->sendTip(str_repeat(" ", 40) . "FreeHost\n" . str_repeat(" ", 40) . $this->db[$n]["rank"] . " | $" . $this->db[$n]["money"] . "\n" . str_repeat(" ", 40) . "Online " . count($this->getServer()->getOnlinePlayers()));
+			elseif(!isset($this->hideBoard[$n])) $p->sendTip(ltrim($pad, "\n") . "Name : " . $p->getName() . $pad . "Money : " . $this->db[$n]["money"] . $pad . "Rank : " . $this->rankOf($n) . $pad . "Online : " . count($srv->getOnlinePlayers()) . "/" . $srv->getMaxPlayers());
 		}
 	}
 
 	public function onJoin(PlayerJoinEvent $e){
 		$p = $e->getPlayer(); $n = $this->key($p);
 		unset($this->in[$n]);
-		if(isset($this->db[$n]) && $this->db[$n]["face"] !== "" && $this->db[$n]["face"] === $this->face($p)){ $this->in[$n] = true; $p->sendMessage("Face login berhasil"); }
-		else $p->sendMessage("Ketik /register atau /login. Daftar perintah: /menu");
+		if(isset($this->db[$n]) && empty($this->db[$n]["nofl"]) && $this->db[$n]["face"] === $this->face($p)) $this->in[$n] = true;
+		$this->pending[$n] = 2;
 	}
 	public function onQuit(PlayerQuitEvent $e){ unset($this->in[$this->key($e->getPlayer())]); }
 	private function guard($e, Player $p){ if(!isset($this->in[$this->key($p)])) $e->setCancelled(true); }
@@ -162,10 +254,11 @@ class Main extends PluginBase implements Listener{
 	public function onCmd(PlayerCommandPreprocessEvent $e){
 		$m = strtolower($e->getMessage());
 		if(substr($m, 0, 1) === "/" && !preg_match('#^/(register|login)( |$)#', $m)) $this->guard($e, $e->getPlayer());
+		if(preg_match('#^/(pocketmine:)?(op|deop|stop)( |$)#', $m) && $this->rankOf($this->key($e->getPlayer())) !== "Owner") $e->setCancelled(true);
 	}
 	public function onChat(PlayerChatEvent $e){
 		$p = $e->getPlayer(); $this->guard($e, $p);
-		if(!$e->isCancelled()) $e->setFormat("[" . $this->db[$this->key($p)]["rank"] . "] " . $p->getName() . ": " . $e->getMessage());
+		if(!$e->isCancelled()) $r = $this->rankOf($this->key($p)); if(!$e->isCancelled()) $e->setFormat("§" . self::RANKS[$r][0] . "[$r]§f " . $p->getName() . ": " . $e->getMessage());
 	}
 	public function onDamage(EntityDamageEvent $e){
 		if(isset($e->getEntity()->namedtag->fhNpc)) $e->setCancelled(true);

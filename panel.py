@@ -1,4 +1,4 @@
-import os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
+import socket, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from urllib.parse import urlparse, parse_qs
@@ -32,6 +32,19 @@ def write_props(i, new):
     with open(path(i,'server.properties'),'w') as f: f.write(''.join('%s=%s\n'%kv for kv in p.items()))
 def alive(i): return i in PROCS and PROCS[i].poll() is None
 
+IPS = {}
+def host_ip():
+    if not os.environ.get('FREEHOST_STDIN'):
+        try:
+            ip = urllib.request.urlopen('http://api.ipify.org', timeout=5).read().decode().strip()
+            if re.match(r'^\d+(\.\d+){3}$', ip): return ip
+        except Exception: pass
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('8.8.8.8', 80)); return s.getsockname()[0]
+    except OSError: return '127.0.0.1'
+    finally: s.close()
+
 def start(i):
     if alive(i): return
     shutil.copy(APP+'/FreeHost.php', path(i,'plugins'))
@@ -39,7 +52,9 @@ def start(i):
     log = path(i,'console.log')
     if os.path.exists(log) and os.path.getsize(log) > 5e6: os.remove(log)
     core = '/opt/core/' + meta(i)['version']
+    IPS['ip'] = host_ip()
     with open(log,'ab') as out:
+        out.write(('\n[FreeHost] IP: %s  PORT: %d (UDP)\n' % (IPS['ip'], 19131+i)).encode()); out.flush()
         PROCS[i] = subprocess.Popen(['php', core+'/src/pocketmine/PocketMine.php', '--data='+path(i),
             '--plugins='+path(i,'plugins')+'/', '--no-wizard', '--disable-readline', '--disable-ansi'],
             cwd=core, stdin=subprocess.PIPE, stdout=out, stderr=out)
@@ -109,7 +124,7 @@ class H(BaseHTTPRequestHandler):
             with open(APP+'/index.html','rb') as f: return self.reply(200, f.read(), 'text/html; charset=utf-8')
         with LOCK:
             if u.path == '/api/list':
-                return self.reply(200, [dict(meta(i), id=i, port=19131+i, running=alive(i),
+                return self.reply(200, [dict(meta(i), id=i, port=19131+i, ip=IPS.get('ip') or IPS.setdefault('ip', host_ip()), running=alive(i),
                     uptime=int(time.time()-STARTED[i]) if alive(i) else 0, props=props(i),
                     plugins=[n for n in os.listdir(path(i,'plugins')) if n.endswith(('.php','.phar'))],
                     worlds=os.listdir(path(i,'worlds'))) for i in ids()])

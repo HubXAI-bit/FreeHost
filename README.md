@@ -26,3 +26,6 @@ Unduh `FreeHost-v1-beta.apk` di halaman Releases, lalu isi alamat panel (pakai `
 ## V1.1: server di HP (tanpa VPS)
 Android 8+ arm64. Pasang APK, pilih "Di HP ini". Data server diunduh sekali. Teman di Wi-Fi yang sama masuk lewat `IP-HP:19132`.
 Memakai [proot Termux](https://github.com/termux/proot) (GPL-2.0).
+
+## V1.3
+Set Owner pertama: pemain `/register`, lalu di Console panel ketik `setrank NamaPemain Owner`. Owner bisa `/setrank <pemain> Admin` (otomatis OP). Daftar rank: `/ranks`. OP: `/fly`.

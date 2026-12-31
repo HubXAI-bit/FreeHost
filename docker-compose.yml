@@ -4,5 +4,14 @@ services:
     restart: unless-stopped
     environment:
       PANEL_PASSWORD: ${PANEL_PASSWORD:?isi PANEL_PASSWORD}
-    ports: ["8080:8080", "19132-19136:19132-19136/udp"]
+    ports: ["${PANEL_BIND:-0.0.0.0}:8080:8080", "19132-19136:19132-19136/udp"]
     volumes: ["./data:/data"]
+  https:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to freehost:8080
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+volumes:
+  caddy:

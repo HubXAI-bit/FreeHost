@@ -16,3 +16,9 @@ Server yang mati otomatis dinyalakan lagi, dan container hidup lagi setelah rebo
 - Scoreboard berupa teks di layar (client lama tidak punya scoreboard).
 - Map LevelDB dari HP dan mod .js/.mcpack tidak didukung.
 - Plugin yang diunggah bisa menjalankan kode apa pun: pasang hanya dari sumber tepercaya.
+
+## HTTPS (butuh domain yang mengarah ke server, port 80 dan 443 terbuka)
+    DOMAIN=panel.domainmu.com PANEL_BIND=127.0.0.1 PANEL_PASSWORD='sandi-kuat' docker compose --profile https up -d --build
+
+## Aplikasi Android
+Unduh `FreeHost-v1-beta.apk` di halaman Releases, lalu isi alamat panel (pakai `https://...` jika HTTPS aktif). Tombol kembali membuka menu ganti alamat.

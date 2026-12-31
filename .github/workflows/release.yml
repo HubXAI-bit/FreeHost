@@ -16,7 +16,8 @@ jobs:
           docker create --name fhx fh
           mkdir r d && docker export fhx | sudo tar x -C r --exclude='dev/*'
           sudo mkdir -p r/dev r/proc r/sys r/data && sudo chown -R $USER r
-          sudo apt-get update -qq && sudo apt-get install -y -qq proot
+          sudo apt-get update -qq && sudo apt-get install -y -qq libtalloc-dev libarchive-dev
+          git clone -q --depth 1 https://github.com/proot-me/proot pr && make -C pr/src proot && sudo cp pr/src/proot /usr/local/bin/
       - name: tes di proot arm64
         run: |
           PROOT_NO_SECCOMP=1 proot -r r -b /dev -b /proc -b /sys -b $PWD/d:/data -w /app /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin PANEL_PASSWORD=testpass123 /usr/bin/python3 -u panel.py > p.log 2>&1 &

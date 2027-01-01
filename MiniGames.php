@@ -2,7 +2,7 @@
 /**
  * @name MiniGames
  * @main MiniGames\Main
- * @version 3.0.0
+ * @version 3.1.0
  * @api 2.0.0
  */
 namespace MiniGames;
@@ -72,7 +72,10 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 
 	private function build($k){
 		$l = $this->level($k); $g = $this->m[$k]["type"];
-		foreach($this->m[$k]["placed"] as $pos) $this->set($l, $pos[0], $pos[1], $pos[2], 0);
+		// hapus SEMUA blok di area arena, jadi sisa pertandingan lama (termasuk setelah server mati mendadak) ikut bersih
+		list($rx, $rz) = ["bedwars" => [34, 15], "skywars" => [28, 28], "bridge" => [41, 10], "pvp" => [12, 12]][$g];
+		for($x = -$rx; $x <= $rx; $x++) for($z = -$rz; $z <= $rz; $z++) for($y = 40; $y <= 95; $y++)
+			if($l->getBlockIdAt($x, $y, $z) !== 0) $this->set($l, $x, $y, $z, 0);
 		$this->m[$k]["placed"] = [];
 		foreach($l->getEntities() as $e) if($e instanceof \pocketmine\entity\Item) $e->close();
 		if($g === "bedwars"){
@@ -145,6 +148,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 
 	private function enter(Player $p, $k, $team){
 		$n = strtolower($p->getName()); $this->save($p); unset($this->lobby[$n]);
+		if(!$this->m[$k]["players"] && $this->m[$k]["type"] !== "bridge") $this->build($k); // pemain pertama selalu dapat map baru
 		$used = []; foreach($this->m[$k]["players"] as $d) $used[] = $d["i"];
 		for($i = 0; in_array($i, $used); $i++);
 		$d = ["p" => $p, "i" => $i, "team" => $team ?? $i];

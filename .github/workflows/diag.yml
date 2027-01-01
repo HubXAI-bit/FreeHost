@@ -1,0 +1,36 @@
+name: diag
+on:
+  push:
+    branches: [diag]
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          exec 3>&1 > b.log 2>&1
+          trap 'echo "::error::$BASH_COMMAND :: $(tail -c 2000 b.log | tr "\n" " ")" >&3' ERR
+          docker build -t fh .
+          docker run -d --name fhx -e PANEL_PASSWORD=testpass123 -p 8080:8080 fh
+          sleep 5
+          api(){ curl -sf -u admin:testpass123 -H 'X-FH: 1' "$@"; }
+          cmd(){ api -d "{\"id\":$1,\"cmd\":\"$2\"}" localhost:8080/api/cmd; sleep 4; }
+          run(){ api -d "{\"id\":$1,\"act\":\"$2\"}" localhost:8080/api/action; }
+          log(){ api "localhost:8080/api/log?id=$1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' > log.txt; cat log.txt; }
+          n=0
+          for v in 0.14.3 0.15.10; do
+            n=$((n+1))
+            api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
+            api --data-binary @MiniGames.php "localhost:8080/api/upload?id=$n&name=MiniGames.php"
+            run $n start; sleep 80
+            cmd $n mg; log $n
+            grep -q "bedwars siap" log.txt; grep -q "skywars siap" log.txt; grep -q "bridge siap" log.txt
+            # map PC dengan sisa file .mcr (penyebab map ditolak)
+            docker exec fhx sh -c "cd /data/$n/worlds && cp -r world petapc && touch petapc/region/r.9.9.mcr"
+            cmd $n "world petapc"; log $n; grep -q "Map utama: petapc" log.txt
+            run $n restart; sleep 45; log $n
+            docker exec fhx grep -q level-name=petapc /data/$n/server.properties
+            ! grep -qiE "fatal|Unhandled|Could not pass event|Unknown provider" log.txt
+            run $n stop
+          done
+          echo "::notice::ARENA-DAN-WORLD-OK" >&3

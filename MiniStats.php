@@ -2,7 +2,7 @@
 /**
  * @name MiniStats
  * @main MiniStats\Main
- * @version 1.0.0
+ * @version 2.0.0
  * @api 2.0.0
  */
 namespace MiniStats;
@@ -39,12 +39,12 @@ class Main extends \pocketmine\plugin\PluginBase{
 	// HUD arena
 	public function tick(){
 		$mg = $this->getServer()->getPluginManager()->getPlugin("MiniGames"); if(!$mg) return;
-		foreach(["bedwars", "skywars", "bridge"] as $g){
-			$r = $mg->info($g);
+		foreach(["bedwars", "skywars", "bridge", "pvp"] as $g) foreach($mg->matches($g) as $k){
+			$r = $mg->info($k);
 			foreach($r["players"] as $d){
 				if(!$r["play"]) $text = "Menunggu pemain: " . count($r["players"]);
 				elseif($g === "bedwars") $text = "Kasur Merah: " . ($r["bed"][0] ? "§aADA" : "§cHANCUR") . "§f | Biru: " . ($r["bed"][1] ? "§aADA" : "§cHANCUR") . "§f | Kamu: " . ($d["team"] ? "Biru" : "Merah");
-				elseif($g === "bridge") $text = "Merah {$r["score"][0]} - {$r["score"][1]} Biru (ke 5)";
+				elseif($g === "bridge") $text = "{$r["colors"][0]} {$r["score"][0]} - {$r["score"][1]} {$r["colors"][1]} (ke 5)";
 				else $text = "Pemain tersisa: " . count($r["players"]);
 				$d["p"]->sendPopup($text);
 			}

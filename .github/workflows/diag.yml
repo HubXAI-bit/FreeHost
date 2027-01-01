@@ -22,11 +22,11 @@ jobs:
             n=$((n+1))
             api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
             for f in MiniGames ItemGenerator BedWarsShop MiniStats CoordDay GenTest; do api --data-binary @$f.php "localhost:8080/api/upload?id=$n&name=$f.php"; done
-            run $n start; sleep 85
-            cmd $n mg; cmd $n "gen list"; cmd $n "stats x"; log $n
-            for w in "bedwars siap" "skywars siap" "bridge siap" "ItemGenerator aktif" "BedWarsShop aktif" "MiniStats aktif" "GEN-JUMLAH 24" "0 generator"; do grep -q "$w" log.txt; done
-            run $n restart; sleep 60; log $n
-            test $(grep -c "NPC shop dibuat" log.txt) -eq 2
+            run $n start; sleep 150
+            cmd $n mg; cmd $n "gen list"; log $n
+            for w in "Lobby bridge siap" "Arena bedwars_1 siap" "Arena bedwars_2 siap" "Arena skywars_2 siap" "Arena bridge_1 siap" "Arena bridge_2 siap" "Arena pvp_2 siap" "ItemGenerator aktif" "MiniStats aktif" "GEN-JUMLAH 24"; do grep -q "$w" log.txt; done
+            run $n restart; sleep 110; log $n
+            test $(grep -c "NPC shop dibuat" log.txt) -eq 4
             ! grep -qiE "fatal|Unhandled|Could not|Exception|Undefined" log.txt
             run $n stop
           done

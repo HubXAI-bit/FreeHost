@@ -2,7 +2,7 @@
 /**
  * @name BedWarsShop
  * @main BedWarsShop\Main
- * @version 1.0.0
+ * @version 2.0.0
  * @api 2.0.0
  */
 namespace BedWarsShop;
@@ -21,7 +21,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		"pickaxe" => [265, 10, 274, 1], "kapak" => [265, 10, 258, 1], "gunting" => [265, 20, 359, 1], "apelemas" => [266, 3, 322, 1]];
 	const ARMOR = ["armorkulit" => [265, 10, [298, 299, 300, 301]], "armorbesi" => [266, 12, [306, 307, 308, 309]], "armordiamond" => [388, 6, [310, 311, 312, 313]]];
 	const COIN = [265 => "besi", 266 => "emas", 388 => "emerald"];
-	private $armor = [], $npcDone = false;
+	private $armor = [], $npcDone = [];
 
 	public function onEnable(){
 		foreach(["bws", "bw"] as $c) $this->getServer()->getCommandMap()->register("bwshop", new PluginCommand($c, $this));
@@ -32,16 +32,19 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 	private function mg(){ return $this->getServer()->getPluginManager()->getPlugin("MiniGames"); }
 
 	public function tick(){
-		$mg = $this->mg(); if(!$mg || !$mg->isReady("bedwars")) return;
-		if(!$this->npcDone) $this->spawnShops();
-		if(!$mg->isPlaying("bedwars")){ $this->armor = []; return; }
-		foreach($mg->info("bedwars")["players"] as $n => $d){ // armor tetap ada setelah respawn
-			if(isset($this->armor[$n]) && $d["p"]->getInventory()->getHelmet()->getId() === 0) $this->wear($d["p"], $this->armor[$n]);
+		$mg = $this->mg(); if(!$mg) return;
+		foreach($mg->matches("bedwars") as $k){
+			if(!$mg->isReady($k)) continue;
+			if(!isset($this->npcDone[$k])) $this->spawnShops($k);
+			$players = $mg->info($k)["players"];
+			if(!$mg->isPlaying($k)){ foreach($players as $n => $d) unset($this->armor[$n]); continue; }
+			foreach($players as $n => $d) // armor tetap ada setelah respawn
+				if(isset($this->armor[$n]) && $d["p"]->getInventory()->getHelmet()->getId() === 0) $this->wear($d["p"], $this->armor[$n]);
 		}
 	}
 
-	private function spawnShops(){
-		$l = $this->getServer()->getLevelByName("mg_bedwars");
+	private function spawnShops($k){
+		$l = $this->getServer()->getLevelByName("mg_$k");
 		foreach([-23.5, 24.5] as $x){
 			$l->loadChunk((int) floor($x) >> 4, -1);
 			foreach($l->getEntities() as $e) if(isset($e->namedtag->bwShop) && abs($e->x - $x) < 2) continue 2;
@@ -56,7 +59,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 			$e = new Human($l->getChunk((int) floor($x) >> 4, -1, true), $nbt); $e->setNameTagVisible(true); $e->spawnToAll();
 			$this->getLogger()->info("NPC shop dibuat di x=$x");
 		}
-		$this->npcDone = true;
+		$this->npcDone[$k] = true;
 	}
 
 	private function menu(Player $p){
@@ -74,7 +77,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 
 	public function buy(Player $p, $k){
 		$mg = $this->mg(); $n = strtolower($p->getName());
-		if(!$mg || $mg->gameOf($n) !== "bedwars" || !$mg->isPlaying("bedwars")) return $p->sendMessage("Shop hanya saat BedWars berlangsung");
+		if(!$mg || $mg->gameOf($n) !== "bedwars" || !$mg->isPlaying($mg->matchOf($n))) return $p->sendMessage("Shop hanya saat BedWars berlangsung");
 		$v = self::SHOP[$k] ?? self::ARMOR[$k] ?? null;
 		if(!$v) return $this->menu($p);
 		$inv = $p->getInventory(); $have = 0;
@@ -85,7 +88,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 			if(isset($this->armor[$n]) && array_search($this->armor[$n], $rank) >= array_search($k, $rank)) return $p->sendMessage("Armor kamu sudah setara atau lebih baik");
 			$inv->removeItem(Item::get($v[0], 0, $v[1])); $this->armor[$n] = $k; $this->wear($p, $k);
 		}else{
-			$meta = $v[2] === 35 ? ($mg->info("bedwars")["players"][$n]["team"] === 0 ? 14 : 11) : 0;
+			$meta = $v[2] === 35 ? ($mg->info($mg->matchOf($n))["players"][$n]["team"] === 0 ? 14 : 11) : 0;
 			$item = Item::get($v[2], $meta, $v[3]);
 			if(!$inv->canAddItem($item)) return $p->sendMessage("Inventory penuh");
 			$inv->removeItem(Item::get($v[0], 0, $v[1])); $inv->addItem($item);

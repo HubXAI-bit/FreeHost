@@ -2,7 +2,7 @@
 /**
  * @name ItemGenerator
  * @main ItemGenerator\Main
- * @version 1.0.0
+ * @version 2.0.0
  * @api 2.0.0
  */
 namespace ItemGenerator;
@@ -39,8 +39,9 @@ class Main extends \pocketmine\plugin\PluginBase{
 	public function tick(){
 		$this->t++; $srv = $this->getServer();
 		$mg = $srv->getPluginManager()->getPlugin("MiniGames");
-		if($mg && $mg->isPlaying("bedwars") && ($l = $srv->getLevelByName("mg_bedwars")))
-			foreach(self::BEDWARS as $g) if($this->t % self::TYPES[$g[0]][1] === 0) $this->drop($l, $g[0], $g[1], $g[2], $g[3]);
+		if($mg) foreach($mg->matches("bedwars") as $k)
+			if($mg->isPlaying($k) && ($l = $srv->getLevelByName("mg_$k")))
+				foreach(self::BEDWARS as $g) if($this->t % self::TYPES[$g[0]][1] === 0) $this->drop($l, $g[0], $g[1], $g[2], $g[3]);
 		foreach($this->list as $g)
 			if($this->t % $g["s"] === 0 && ($l = $srv->getLevelByName($g["w"])) && count($l->getPlayers()) > 0) $this->drop($l, $g["type"], $g["x"], $g["y"], $g["z"]);
 	}

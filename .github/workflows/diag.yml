@@ -9,27 +9,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           exec 3>&1 > b.log 2>&1
-          trap 'echo "::error::$BASH_COMMAND :: $(tail -c 2000 b.log | tr "\n" " ")" >&3' ERR
+          trap 'echo "::error::$BASH_COMMAND :: $(tail -c 2500 b.log | tr "\n" " ")" >&3' ERR
           docker build -t fh .
           docker run -d --name fhx -e PANEL_PASSWORD=testpass123 -p 8080:8080 fh
           sleep 5
           api(){ curl -sf -u admin:testpass123 -H 'X-FH: 1' "$@"; }
-          cmd(){ api -d "{\"id\":$1,\"cmd\":\"$2\"}" localhost:8080/api/cmd; sleep 4; }
           run(){ api -d "{\"id\":$1,\"act\":\"$2\"}" localhost:8080/api/action; }
-          log(){ api "localhost:8080/api/log?id=$1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' > log.txt; cat log.txt; }
+          log(){ api "localhost:8080/api/log?id=$1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' > log.txt; docker exec fhx cat /data/$1/console.log > full.txt; tail -c 2000 full.txt; }
           n=0
           for v in 0.14.3 0.15.10; do
             n=$((n+1))
             api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
-            for f in MiniGames ItemGenerator BedWarsShop MiniStats CoordDay Hub CmdTest; do api --data-binary @$f.php "localhost:8080/api/upload?id=$n&name=$f.php"; done
-            run $n start; sleep 150
-            cmd $n mg; cmd $n "gen list"; log $n
-            for w in "Lobby bridge siap" "Arena bedwars_1 siap" "Arena bedwars_2 siap" "Arena skywars_2 siap" "Arena bridge_1 siap" "Arena bridge_2 siap" "Arena pvp_2 siap" "ItemGenerator aktif" "MiniStats aktif" "Hub aktif"; do grep -q "$w" log.txt; done
-            sleep 60; log $n
-            grep -q "LOBBY-SIAP 10" log.txt; grep -q "CMD 57 5" log.txt
-            run $n restart; sleep 150; log $n
-            docker exec fhx grep -q level-name=freehost_lobby /data/$n/server.properties
-            ! grep -qiE "fatal|Unhandled|Could not|Exception|Undefined" log.txt
+            api --data-binary @FreeHostPluginsV1.zip "localhost:8080/api/upload?id=$n&name=FreeHostPluginsV1.zip"
+            api --data-binary @GenTest.php "localhost:8080/api/upload?id=$n&name=GenTest.php"
+            docker exec fhx sh -c "mkdir -p /data/$n/plugins/FreeHost && echo '{\"budi\":{\"pw\":\"x\",\"money\":0,\"rank\":\"Member\",\"face\":\"\",\"daily\":0,\"home\":null}}' > /data/$n/plugins/FreeHost/users.json"
+            run $n start; sleep 180; log $n
+            for w in "Lobby minigame siap" "Arena bedwars_1 siap" "Arena bedwars_2 siap" "Arena skywars_2 siap" "Arena bridge_2 siap" "Arena pvp_2 siap" "AdminTools aktif" "Hub aktif" "GEN-JUMLAH 13" "Rank budi: Admin" "LOBBY-SIAP 10"; do grep -q "$w" full.txt; done
+            test $(grep -c "NPC shop dibuat" full.txt) -eq 8
+            run $n restart; sleep 100; log $n
+            test $(grep -c "NPC shop dibuat" full.txt) -eq 8
+            ! grep -qiE "fatal|Unhandled|Could not|Exception|Undefined" full.txt
             run $n stop
           done
-          echo "::notice::ARENA-DAN-WORLD-OK" >&3
+          echo "::notice::V1-PLUGINS-OK" >&3

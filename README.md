@@ -37,3 +37,6 @@ Set Owner pertama: pemain `/register`, lalu di Console panel ketik `setrank Nama
 ## V1.5
 - NPC (OP): `/npc teleport [warp]`, `/npc shop [kategori]`, `/npc buy <barang>`, `/npc sell [barang]`, `/npc rank [nama]`, `/npc hapus`. Warp dibuat dengan `/setwarp <nama>`.
 - Mod `.js`/`.modpkg`: pemain mengunduh dari port 8081 lalu memasang di BlockLauncher.
+
+## V1.6: join dari internet
+Setujui agen, lalu di playit.gg: Add Tunnel > Minecraft Bedrock, local port 19132 (server ke-2 19133, dst). Alamatnya muncul di Dashboard.

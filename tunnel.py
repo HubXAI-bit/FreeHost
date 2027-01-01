@@ -1,9 +1,10 @@
-# Tunnel internet lewat agen playit.gg (UDP gratis, maks. 4 tunnel)
-import os, re, json, time, array, fcntl, socket, struct, subprocess, threading
+# Tunnel internet lewat agen playit.gg (tunnel dibuat pengguna di situs playit)
+import os, re, json, time, array, urllib.request, urllib.error, fcntl, socket, struct, subprocess, threading
 
 CFG = '/data/tunnel.json'
 STATE = {'on': False, 'status': 'Mati', 'link': None, 'addr': {}}
-BIN = 'playit'
+BIN = 'playit'          # agen terbaru
+CLAIM = 'playit-claim'  # CLI lama, hanya untuk klaim akun
 
 def load():
     try:
@@ -28,27 +29,12 @@ def lan_ips():
             out.append(socket.inet_ntoa(raw[o+20:o+24]))
     return out
 
-def find(o, key):
-    if isinstance(o, dict):
-        if o.get(key): return o[key]
-        o = list(o.values())
-    if isinstance(o, list):
-        for v in o:
-            r = find(v, key)
-            if r: return r
-
-def cli(secret, *a):
-    r = subprocess.run([BIN, '--secret', secret] + list(a), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
-    out = r.stdout.decode('utf-8', 'replace')
-    if r.returncode: raise ValueError(out.strip()[-300:])
-    return out
-
 def claim():
-    out = subprocess.check_output([BIN, 'claim', 'generate']).decode()
+    out = subprocess.check_output([CLAIM, 'claim', 'generate']).decode()
     code = re.findall(r'[0-9a-f]{10}', out)[-1]
     STATE.update(link='https://playit.gg/claim/' + code, status='Buka link lalu setujui (Add Agent)')
     with open('/data/claim.log', 'w+') as log:
-        p = subprocess.Popen([BIN, '-s', 'claim', 'exchange', code, '--wait', '600'], stdout=log, stderr=log)
+        p = subprocess.Popen([CLAIM, '-s', 'claim', 'exchange', code, '--wait', '600'], stdout=log, stderr=log)
         while p.poll() is None and load().get('on'): time.sleep(2)
         if p.poll() is None: p.kill(); return
         log.seek(0); found = re.findall(r'\b[0-9a-f]{40,}\b', log.read())
@@ -56,41 +42,46 @@ def claim():
     c = load(); c['secret'] = found[-1]; save(c)
     STATE['link'] = None
 
+def rundata(secret):
+    req = urllib.request.Request('https://api.playit.gg/v1/agents/rundata', b'{}',
+        {'Authorization': 'Agent-Key ' + secret, 'Content-Type': 'application/json', 'User-Agent': 'FreeHost'})
+    return json.loads(urllib.request.urlopen(req, timeout=20).read().decode())['data']
+
+def match(data, port):
+    for t in data.get('tunnels', []):
+        f = {a['name']: a['value'] for a in t.get('agent_config', {}).get('fields', [])}
+        if f.get('local_port') == str(port) and not t.get('disabled_reason'): return t['display_address']
+
 def loop(running):
-    agent, current = None, None
-    def halt():
-        if agent and agent.poll() is None: agent.kill(); agent.wait()
+    agent = None
     while True:
         try:
             c = load(); STATE['on'] = bool(c.get('on'))
             if not c.get('on'):
-                halt(); agent = current = None
-                STATE.update(status='Mati', link=None, addr={})
+                if agent and agent.poll() is None: agent.kill(); agent.wait()
+                agent = None; STATE.update(status='Mati', link=None, addr={})
             elif not c.get('secret'): claim()
             else:
-                ports = running()[:4]
-                if ports != current or (ports and (not agent or agent.poll() is not None)):
-                    halt(); agent = None; STATE['addr'] = {}
-                    if not ports: STATE['status'] = 'Start dulu servernya'; current = ports
-                    else:
-                        STATE['status'] = 'Menyiapkan alamat...'
-                        ids = {i: re.findall(r'[0-9a-f-]{36}', cli(c['secret'], 'tunnels', 'prepare', '--type', 'minecraft-bedrock',
-                               '--name', 'freehost-%d' % i, '--exact', 'udp', '1'))[-1] for i in ports}
-                        time.sleep(5)
-                        out = cli(c['secret'], 'tunnels', 'list')
-                        data = json.JSONDecoder().raw_decode(out[re.search(r'^\{', out, re.M).start():])[0]
-                        for i, tid in ids.items():
-                            t = next((t for t in data.get('tunnels', []) if t.get('id') == tid), None)
-                            host = find(t, 'custom_domain') or find(t, 'assigned_domain')
-                            port = find(t, 'port_start') or find(t, 'from')
-                            if not host or not port: raise ValueError('Alamat belum siap, dicoba lagi')
-                            STATE['addr'][i] = '%s  port %s' % (host, port)
-                        with open('/data/tunnel.log', 'w') as log:
-                            agent = subprocess.Popen([BIN, '-s', '--secret', c['secret'], 'run'] +
-                                ['%s=127.0.0.1:%d' % (tid, 19131 + i) for i, tid in ids.items()], stdout=log, stderr=log)
-                        STATE['status'] = 'Aktif'; current = ports
+                if not agent or agent.poll() is not None:
+                    with open('/data/tunnel.log', 'w') as log:
+                        agent = subprocess.Popen([BIN, '--secret', c['secret'], '--socket-path', '/tmp/playit.sock'], stdout=log, stderr=log)
+                data, ports = rundata(c['secret']), running()
+                found = {i: match(data, 19131 + i) for i in ports}
+                STATE['addr'] = {i: a for i, a in found.items() if a}
+                missing = [19131 + i for i, a in found.items() if not a]
+                if not ports: STATE.update(status='Start dulu servernya', link=None)
+                elif missing: STATE.update(link='https://playit.gg/account/tunnels',
+                    status='Di playit.gg buat tunnel: Add Tunnel > Minecraft Bedrock, local port %d' % missing[0])
+                else: STATE.update(status='Aktif', link=None)
+                time.sleep(7)
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                c = load(); c.pop('secret', None); save(c)
+                if agent and agent.poll() is None: agent.kill(); agent.wait()
+                agent = None
+            STATE['status'] = 'Gagal: playit menjawab %d' % e.code; time.sleep(15)
         except Exception as e:
-            STATE['status'] = 'Gagal: %s' % e; current = None; time.sleep(15)
+            STATE['status'] = 'Gagal: %s' % str(e)[:200]; time.sleep(15)
         time.sleep(3)
 
 def start(running):

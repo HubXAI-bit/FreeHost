@@ -8,7 +8,7 @@ RUN git clone https://github.com/iTXTech/Genisys /tmp/g \
  && mkdir -p /opt/core/0.14.3 /opt/core/0.15.10 \
  && git -C /tmp/g archive 0.14.3 | tar x -C /opt/core/0.14.3 \
  && git -C /tmp/g archive c6ef55e | tar x -C /opt/core/0.15.10 && rm -rf /tmp/g
-RUN curl -sfL -o /usr/local/bin/playit https://github.com/playit-cloud/playit-agent/releases/download/v0.15.26/playit-linux-$(uname -m | sed s/x86_64/amd64/) && chmod +x /usr/local/bin/playit
+RUN a=$(uname -m | sed s/x86_64/amd64/); u=https://github.com/playit-cloud/playit-agent/releases/download; curl -sfL -o /usr/local/bin/playit-claim $u/v0.15.26/playit-linux-$a && curl -sfL -o /usr/local/bin/playit $u/v2.1.1/playit-linux-$a && chmod +x /usr/local/bin/playit /usr/local/bin/playit-claim
 RUN sed -i 's/packetLimit = 1000;/packetLimit = 20000;/' /opt/core/*/src/raklib/server/SessionManager.php
 COPY tunnel.py panel.py index.html FreeHost.php /app/
 VOLUME /data

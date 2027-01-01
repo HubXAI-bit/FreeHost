@@ -10,7 +10,7 @@ import java.util.*;
 
 public class Server extends Service {
     static volatile String status = "Menyiapkan server...";
-    private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.5-beta/FreeHost-rootfs-arm64.tar.gz";
+    private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.6-beta/FreeHost-rootfs-arm64.tar.gz";
     private java.lang.Process proc;
     private Thread worker;
     private PowerManager.WakeLock lock;

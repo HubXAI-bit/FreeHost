@@ -54,6 +54,8 @@ class Main extends PluginBase implements Listener{
 			$this->getServer()->getCommandMap()->register("freehost", new PluginCommand($c, $this));
 		}
 		$this->getServer()->getPluginManager()->registerEvents($this, $this);
+		// tunnel memakai port publik berbeda; tanpa ini RakLib menolak pemain
+		foreach($this->getServer()->getNetwork()->getInterfaces() as $i) if($i instanceof \pocketmine\network\RakLibInterface) $i->setPortCheck(false);
 		$this->getServer()->getScheduler()->scheduleRepeatingTask(new Board($this), 20);
 	}
 

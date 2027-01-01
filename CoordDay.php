@@ -2,7 +2,7 @@
 /**
  * @name CoordDay
  * @main CoordDay\Main
- * @version 1.0.0
+ * @version 1.1.0
  * @api 2.0.0
  */
 namespace CoordDay;
@@ -24,7 +24,7 @@ class Main extends \pocketmine\plugin\PluginBase{
 	}
 	public function show(){
 		foreach($this->getServer()->getOnlinePlayers() as $p){
-			if(isset($this->hide[strtolower($p->getName())])) continue;
+			if(isset($this->hide[strtolower($p->getName())]) || strpos($p->getLevel()->getFolderName(), "mg_") === 0) continue;
 			$day = (int) floor($p->getLevel()->getTime() / 24000) + 1;
 			$p->sendPopup("XYZ: " . (int) floor($p->x) . " " . (int) floor($p->y) . " " . (int) floor($p->z) . "  |  Hari " . $day);
 		}

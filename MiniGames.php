@@ -2,7 +2,7 @@
 /**
  * @name MiniGames
  * @main MiniGames\Main
- * @version 1.0.0
+ * @version 2.0.0
  * @api 2.0.0
  */
 namespace MiniGames;
@@ -15,18 +15,18 @@ use pocketmine\entity\Human;
 use pocketmine\tile\Tile;
 use pocketmine\level\generator\Flat;
 use pocketmine\command\{Command, CommandSender, PluginCommand};
-use pocketmine\event\player\{PlayerQuitEvent, PlayerMoveEvent, PlayerDropItemEvent};
+use pocketmine\event\player\{PlayerQuitEvent, PlayerMoveEvent, PlayerDropItemEvent, PlayerCommandPreprocessEvent};
 use pocketmine\event\block\{BlockBreakEvent, BlockPlaceEvent};
 use pocketmine\event\entity\{EntityDamageEvent, EntityDamageByEntityEvent};
 use pocketmine\nbt\tag\{CompoundTag, ListTag, DoubleTag, FloatTag, ByteTag, StringTag, IntTag};
 
 class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Listener{
 	const GAMES = ["bedwars" => 8, "skywars" => 8, "bridge" => 8]; // maksimal pemain
-	private $a = [], $in = [];
+	private $a = [], $in = [], $last = [];
 
 	public function onEnable(){
 		foreach(self::GAMES as $g => $x) $this->a[$g] = ["ready" => false, "play" => false, "count" => 15, "players" => [], "placed" => [], "bed" => [], "score" => [], "t" => 0];
-		foreach(["bedwars", "skywars", "bridge", "leave", "bw", "mg", "world", "worlds"] as $c) $this->getServer()->getCommandMap()->register("minigames", new PluginCommand($c, $this));
+		foreach(["bedwars", "skywars", "bridge", "leave", "mg", "world", "worlds"] as $c) $this->getServer()->getCommandMap()->register("minigames", new PluginCommand($c, $this));
 		$this->getServer()->getPluginManager()->registerEvents($this, $this);
 		foreach(self::GAMES as $g => $x){
 			$s = $this->getServer();
@@ -35,6 +35,14 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		}
 		$s->getScheduler()->scheduleRepeatingTask(new Tick($this), 20);
 	}
+
+	/* dipakai plugin lain */
+	public function gameOf($n){ return $this->in[strtolower($n)] ?? null; }
+	public function isPlaying($g){ return $this->a[$g]["play"]; }
+	public function isReady($g){ return $this->a[$g]["ready"]; }
+	public function info($g){ return $this->a[$g]; }
+	private function hook($name, $key){ $p = $this->getServer()->getPluginManager()->getPlugin("MiniStats"); if($p) $p->add($name, $key); }
+	public function onDisable(){ foreach($this->a as $g => $r) foreach($r["players"] as $d) $this->leave($d["p"]); }
 
 	private function level($g){ return $this->getServer()->getLevelByName("mg_$g"); }
 
@@ -90,7 +98,12 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 	}
 
 	/* ---------- alur game ---------- */
-	private function team($g, $i){ return $g === "skywars" ? $i : $i % 2; } // 0 = merah, 1 = biru
+	private function team($g, $i){ // 0 = merah, 1 = biru
+		if($g === "skywars") return $i;
+		$c = [0, 0]; foreach($this->a[$g]["players"] as $d) $c[$d["team"]]++;
+		return $c[0] <= $c[1] ? 0 : 1;
+	}
+	private function teams($g){ $t = []; foreach($this->a[$g]["players"] as $d) $t[$d["team"]][] = $d["p"]->getName(); return $t; }
 	private function home($g, $team){
 		if($g === "skywars"){ list($x, $z) = $this->skyPos($team); return [$x - 0.5, 66, $z - 0.5]; }
 		return [($team === 0 ? -1 : 1) * ($g === "bedwars" ? 24 : 16) + 0.5, 66, 0.5];
@@ -105,10 +118,10 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		$used = []; foreach($r["players"] as $d) $used[] = $d["i"];
 		for($i = 0; in_array($i, $used); $i++);
 		$inv = $p->getInventory();
-		$this->in[$n] = $g;
-		$this->a[$g]["players"][$n] = ["p" => $p, "i" => $i, "team" => $this->team($g, $i), "inv" => $inv->getContents(), "armor" => $inv->getArmorContents(), "gm" => $p->getGamemode()];
+		$this->in[$n] = $g; $team = $this->team($g, $i);
+		$this->a[$g]["players"][$n] = ["p" => $p, "i" => $i, "team" => $team, "inv" => $inv->getContents(), "armor" => $inv->getArmorContents(), "gm" => $p->getGamemode()];
 		$p->setGamemode(0); $inv->clearAll();
-		$this->send($p, $g, $this->team($g, $i));
+		$this->send($p, $g, $team);
 		$this->say($g, $p->getName() . " bergabung (" . count($this->a[$g]["players"]) . "). Mulai jika minimal 2 pemain.");
 	}
 
@@ -146,15 +159,19 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 
 	private function check($g){
 		if(!$this->a[$g]["play"]) return;
-		$teams = []; foreach($this->a[$g]["players"] as $d) $teams[$d["team"]] = $d["p"]->getName();
+		$teams = $this->teams($g);
 		if(count($teams) > 1) return;
+		if(!$teams) return $this->finish($g, "-");
 		$t = key($teams);
-		$this->finish($g, $teams ? ($g === "skywars" ? $teams[$t] : ($t === 0 ? "Tim Merah" : "Tim Biru")) : "-");
+		foreach($teams[$t] as $name) $this->hook($name, "menang");
+		$this->finish($g, $g === "skywars" ? $teams[$t][0] : ($t === 0 ? "Tim Merah" : "Tim Biru"));
 	}
 
 	private function die_(Player $p){
 		$n = strtolower($p->getName()); $g = $this->in[$n]; $d = $this->a[$g]["players"][$n];
 		if(!$this->a[$g]["play"]){ $this->send($p, $g, $d["team"]); return; }
+		$hit = $this->last[$n] ?? null; unset($this->last[$n]);
+		if($hit && time() - $hit[1] <= 8){ $this->hook($hit[0], "kill"); $this->say($g, $p->getName() . " dikalahkan " . $hit[0]); }
 		if($g === "bridge" || ($g === "bedwars" && $this->a[$g]["bed"][$d["team"]])){ $this->send($p, $g, $d["team"]); $this->kit($p, $g, $d["team"]); return; }
 		$this->say($g, $p->getName() . " tersingkir");
 		$this->leave($p); $this->check($g);
@@ -165,15 +182,11 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 			$this->ensure($g);
 			$r = &$this->a[$g];
 			if(!$r["play"]){
-				if(count($r["players"]) >= 2){
+				if(count($this->teams($g)) >= 2){
 					if(--$r["count"] <= 0) $this->start($g);
 					elseif($r["count"] % 5 === 0 || $r["count"] <= 3) $this->say($g, "Mulai dalam " . $r["count"]);
 				}else $r["count"] = 15;
-			}elseif($g === "bedwars"){
-				$r["t"]++; $l = $this->level($g);
-				if($r["t"] % 3 === 0) foreach([-23.5, 24.5] as $x) $l->dropItem(new Vector3($x, 66, 2.5), Item::get(265));
-				if($r["t"] % 10 === 0) $l->dropItem(new Vector3(0.5, 66, 0.5), Item::get(266));
-			}
+			}else foreach($r["players"] as $d) if($d["p"]->getLevel()->getFolderName() !== "mg_$g"){ $this->leave($d["p"]); $this->check($g); }
 			unset($r);
 		}
 	}
@@ -198,20 +211,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		if(!$isP){ $s->sendMessage("Perintah untuk pemain"); return true; }
 		if(isset(self::GAMES[$c])) $this->join($s, $c);
 		elseif($c === "leave"){ $g = $this->in[strtolower($s->getName())] ?? null; $this->leave($s); if($g) $this->check($g); }
-		elseif($c === "bw") $this->shop($s, $a[0] ?? "");
 		return true;
-	}
-
-	private function shop(Player $p, $k){
-		$n = strtolower($p->getName());
-		if(($this->in[$n] ?? "") !== "bedwars") return $p->sendMessage("Hanya di BedWars");
-		$clay = $this->a["bedwars"]["players"][$n]["team"] === 0 ? 14 : 11;
-		$list = ["blok" => [265, 4, Item::get(35, $clay, 16)], "pedang" => [265, 10, Item::get(272)], "besi" => [266, 7, Item::get(267)], "apel" => [266, 3, Item::get(322)], "busur" => [266, 6, Item::get(261)], "panah" => [266, 2, Item::get(262, 0, 8)], "kapak" => [265, 10, Item::get(258)]];
-		if(!isset($list[$k])) return $p->sendMessage("/bw blok(4 besi) pedang(10 besi) kapak(10 besi) besi(7 emas) apel(3 emas) busur(6 emas) panah(2 emas)");
-		list($coin, $price, $item) = $list[$k]; $inv = $p->getInventory(); $have = 0;
-		foreach($inv->getContents() as $i) if($i->getId() === $coin) $have += $i->getCount();
-		if($have < $price) return $p->sendMessage("Bahan kurang");
-		$inv->removeItem(Item::get($coin, 0, $price)); $inv->addItem($item);
 	}
 
 	private function world(CommandSender $s, $name){
@@ -259,6 +259,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		if($by instanceof Player){
 			$bn = strtolower($by->getName());
 			if(!$this->a[$g]["play"] || ($this->in[$bn] ?? "") !== $g || $this->a[$g]["players"][$bn]["team"] === $this->a[$g]["players"][$n]["team"]) return $e->setCancelled(true);
+			$this->last[$n] = [$by->getName(), time()];
 		}
 		if(!$this->a[$g]["play"] || $e->getFinalDamage() >= $t->getHealth()){
 			$e->setCancelled(true);
@@ -275,7 +276,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 			if(($to->x > 0 ? 1 : 0) !== $team){
 				$score = ++$this->a[$g]["score"][$team];
 				$this->say($g, $p->getName() . " mencetak gol! Merah " . $this->a[$g]["score"][0] . " - " . $this->a[$g]["score"][1] . " Biru");
-				if($score >= 5) return $this->finish($g, $team === 0 ? "Tim Merah" : "Tim Biru");
+				if($score >= 5){ foreach($this->teams($g)[$team] as $name) $this->hook($name, "menang"); return $this->finish($g, $team === 0 ? "Tim Merah" : "Tim Biru"); }
 				foreach($this->a[$g]["players"] as $d){ $this->send($d["p"], $g, $d["team"]); $this->kit($d["p"], $g, $d["team"]); }
 				return;
 			}
@@ -290,6 +291,7 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		if($g === "bedwars" && $b->getId() === 26){
 			$team = $b->x < 0 ? 0 : 1;
 			if($team === $this->a[$g]["players"][$n]["team"]) return $e->setCancelled(true);
+			if($this->a[$g]["bed"][$team]) $this->hook($p->getName(), "kasur");
 			$this->a[$g]["bed"][$team] = false; $e->setDrops([]);
 			return $this->say($g, "Kasur Tim " . ($team ? "Biru" : "Merah") . " hancur!");
 		}
@@ -302,6 +304,12 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 		$g = substr($f, 3); $n = strtolower($e->getPlayer()->getName());
 		if(($this->in[$n] ?? "") !== $g || !$this->a[$g]["play"] || $b->y > 90 || ($g === "bridge" && abs($b->x) >= 17)) return $e->setCancelled(true);
 		$this->a[$g]["placed"]["$b->x:$b->y:$b->z"] = [$b->x, $b->y, $b->z];
+	}
+	// perintah ekonomi/teleport diblokir di arena supaya barang arena tidak bisa dijual atau dibawa keluar
+	public function onCommandUse(PlayerCommandPreprocessEvent $e){
+		$m = $e->getMessage();
+		if(!isset($this->in[strtolower($e->getPlayer()->getName())]) || substr($m, 0, 1) !== "/") return;
+		if(!preg_match('#^/(leave|bw|bws|login|stats|topwin|coord|menu)( |$)#i', $m)){ $e->setCancelled(true); $e->getPlayer()->sendMessage("Perintah dimatikan di arena. /leave untuk keluar."); }
 	}
 	public function onDrop(PlayerDropItemEvent $e){ $n = strtolower($e->getPlayer()->getName()); if(isset($this->in[$n]) && !$this->a[$this->in[$n]]["play"]) $e->setCancelled(true); }
 	public function onQuit(PlayerQuitEvent $e){

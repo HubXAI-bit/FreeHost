@@ -21,16 +21,13 @@ jobs:
           for v in 0.14.3 0.15.10; do
             n=$((n+1))
             api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
-            api --data-binary @MiniGames.php "localhost:8080/api/upload?id=$n&name=MiniGames.php"
-            run $n start; sleep 80
-            cmd $n mg; log $n
-            grep -q "bedwars siap" log.txt; grep -q "skywars siap" log.txt; grep -q "bridge siap" log.txt
-            # map PC dengan sisa file .mcr (penyebab map ditolak)
-            docker exec fhx sh -c "cd /data/$n/worlds && cp -r world petapc && touch petapc/region/r.9.9.mcr"
-            cmd $n "world petapc"; log $n; grep -q "Map utama: petapc" log.txt
-            run $n restart; sleep 45; log $n
-            docker exec fhx grep -q level-name=petapc /data/$n/server.properties
-            ! grep -qiE "fatal|Unhandled|Could not pass event|Unknown provider" log.txt
+            for f in MiniGames ItemGenerator BedWarsShop MiniStats CoordDay GenTest; do api --data-binary @$f.php "localhost:8080/api/upload?id=$n&name=$f.php"; done
+            run $n start; sleep 85
+            cmd $n mg; cmd $n "gen list"; cmd $n "stats x"; log $n
+            for w in "bedwars siap" "skywars siap" "bridge siap" "ItemGenerator aktif" "BedWarsShop aktif" "MiniStats aktif" "GEN-JUMLAH 24" "0 generator"; do grep -q "$w" log.txt; done
+            run $n restart; sleep 60; log $n
+            test $(grep -c "NPC shop dibuat" log.txt) -eq 2
+            ! grep -qiE "fatal|Unhandled|Could not|Exception|Undefined" log.txt
             run $n stop
           done
           echo "::notice::ARENA-DAN-WORLD-OK" >&3

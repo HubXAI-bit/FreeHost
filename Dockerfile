@@ -16,7 +16,8 @@ RUN git clone https://github.com/iTXTech/Genisys /tmp/g \
  && git -C /tmp/g archive c6ef55e | tar x -C /opt/core/0.15.10 && rm -rf /tmp/g
 RUN a=$(uname -m | sed s/x86_64/amd64/); u=https://github.com/playit-cloud/playit-agent/releases/download; curl -sfL -o /usr/local/bin/playit-claim $u/v0.15.26/playit-linux-$a && curl -sfL -o /usr/local/bin/playit $u/v2.1.1/playit-linux-$a && chmod +x /usr/local/bin/playit /usr/local/bin/playit-claim
 RUN sed -i 's/packetLimit = 1000;/packetLimit = 20000;/' /opt/core/*/src/raklib/server/SessionManager.php
-COPY tunnel.py panel.py index.html FreeHost.php /app/
+ENV LANG=C.UTF-8
+COPY CoordDay.php tunnel.py panel.py index.html FreeHost.php /app/
 VOLUME /data
 EXPOSE 8080 8081 19132-19136/udp
 CMD ["python3","-u","/app/panel.py"]

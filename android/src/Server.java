@@ -10,7 +10,7 @@ import java.util.*;
 
 public class Server extends Service {
     static volatile String status = "Menyiapkan server...";
-    private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.8-beta/FreeHost-rootfs-arm64.tar.gz";
+    private static final String URL_ROOTFS = "https://github.com/HubXAI-bit/FreeHost/releases/download/v1.9-beta/FreeHost-rootfs-arm64.tar.gz";
     private java.lang.Process proc;
     private Thread worker;
     private PowerManager.WakeLock lock;
@@ -67,7 +67,7 @@ public class Server extends Service {
             try (Writer w = new FileWriter(new File(root, "resolv.conf"))) { w.write("nameserver 8.8.8.8\nnameserver 1.1.1.1\n"); }
             ProcessBuilder pb = new ProcessBuilder(bin + "/proot", "--kill-on-exit", "--link2symlink", "-r", fs.getPath(),
                 "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", root + "/data:/data", "-b", root + "/resolv.conf:/etc/resolv.conf", "-w", "/app",
-                "/usr/bin/env", "-i", "PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/tmp", "PANEL_BIND=127.0.0.1", "FREEHOST_STDIN=1",
+                "/usr/bin/env", "-i", "PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/tmp", "LANG=C.UTF-8", "PANEL_BIND=127.0.0.1", "FREEHOST_STDIN=1",
                 "PANEL_PASSWORD=" + password(this), "/usr/bin/python3", "-u", "/app/panel.py");
             pb.environment().put("PROOT_LOADER", bin + "/loader");
             pb.environment().put("PROOT_TMP_DIR", root + "/tmp");

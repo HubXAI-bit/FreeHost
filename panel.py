@@ -1,4 +1,4 @@
-import socket, tunnel, html, urllib.parse, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
+import socket, gzip, struct, tunnel, html, urllib.parse, urllib.request, os, json, base64, shutil, subprocess, threading, time, tempfile, glob, re, signal, sys
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from urllib.parse import urlparse, parse_qs
@@ -25,7 +25,11 @@ def props(i):
         with open(path(i,'server.properties')) as f:
             out.update(l.rstrip('\n').split('=',1) for l in f if '=' in l and not l.startswith('#'))
     return out
+def shown_props(i): return dict(props(i), **meta(i).get('pending', {}))
 def write_props(i, new):
+    if alive(i):
+        # core menulis ulang server.properties saat dimatikan: simpan dulu, terapkan saat start
+        m = meta(i); m.setdefault('pending', {}).update({k: str(v) for k,v in new.items() if k in DEFAULTS}); save_meta(i, m); return
     p = props(i)
     p.update({k: str(v).replace('\n',' ').replace('\r',' ') for k,v in new.items() if k in DEFAULTS})
     p['server-port'] = str(19131+i)
@@ -47,8 +51,9 @@ def host_ip():
 
 def start(i):
     if alive(i): return
-    shutil.copy(APP+'/FreeHost.php', path(i,'plugins'))
-    write_props(i, {})
+    for n in ('FreeHost.php','CoordDay.php'): shutil.copy(APP+'/'+n, path(i,'plugins'))
+    m = meta(i); pending = m.pop('pending', {}); save_meta(i, m)
+    write_props(i, pending)
     log = path(i,'console.log')
     if os.path.exists(log) and os.path.getsize(log) > 5e6: os.remove(log)
     core = '/opt/core/' + meta(i)['version']
@@ -77,6 +82,18 @@ def watchdog():
                 if meta(i).get('wanted') and not alive(i): start(i)
         time.sleep(5)
 
+def check_map(d):
+    with open(os.path.join(d,'level.dat'),'rb') as f: raw = f.read()
+    if os.path.isdir(os.path.join(d,'db')):
+        if b'lastOpenedWithVersion' in raw or b'MinimumCompatibleClientVersion' in raw:
+            raise ValueError('Map ini dari Minecraft Bedrock versi baru (1.x). Server 0.14/0.15 hanya bisa map 0.14/0.15 atau Java sebelum 1.13')
+        return
+    try: data = gzip.decompress(raw)
+    except OSError: data = raw
+    at = data.find(b'\x03\x00\x0bDataVersion')
+    if at >= 0 and struct.unpack('>i', data[at+14:at+18])[0] >= 1451: raise ValueError('Map Java 1.13 ke atas tidak didukung. Pakai map Java sebelum 1.13 atau map MCPE 0.14/0.15')
+    if not os.path.isdir(os.path.join(d,'region')): raise ValueError('Map tidak lengkap: folder region atau db tidak ada')
+
 def install(i, src, name):
     tmp = tempfile.mkdtemp()
     try:
@@ -91,12 +108,16 @@ def install(i, src, name):
         for d,dirs,files in os.walk(tmp):
             for n in dirs+files:
                 if os.path.islink(os.path.join(d,n)): os.remove(os.path.join(d,n))
-        base = re.sub(r'[^\w-]','_', os.path.splitext(name)[0])[:40] or 'upload'
+        base = re.sub(r'[^A-Za-z0-9_-]','_', os.path.splitext(name)[0])[:40] or 'upload'
+        for z in glob.glob(glob.escape(tmp)+'/**/*.mcworld', recursive=True):
+            subprocess.call(['unar','-q','-f','-d','-o',os.path.dirname(z),z])
         done = []
         for d,dirs,files in os.walk(tmp):
             if 'level.dat' in files:
-                shutil.rmtree(path(i,'worlds',base), ignore_errors=True)
-                shutil.copytree(d, path(i,'worlds',base)); write_props(i, {'level-name':base}); done.append('map '+base+' (jadi map utama)'); dirs[:] = []
+                check_map(d)
+                world, n = base, 2
+                while os.path.exists(path(i,'worlds',world)): world, n = '%s_%d' % (base,n), n+1
+                shutil.copytree(d, path(i,'worlds',world)); write_props(i, {'level-name':world}); done.append('map '+world+' (jadi map utama)'); dirs[:] = []
             elif 'plugin.yml' in files:
                 out = path(i,'plugins',base+str(len(done))+'.phar')
                 if os.path.exists(out): os.remove(out)
@@ -111,6 +132,7 @@ def install(i, src, name):
                         shutil.copy(os.path.join(d,n), os.path.join(mods,out)); done.append('mod '+out)
                     if n.lower().endswith(('.php','.phar')):
                         shutil.copy(os.path.join(d,n), path(i,'plugins',n)); done.append('plugin '+n)
+        if not done and glob.glob(glob.escape(tmp)+'/**/*.mc[ar]', recursive=True): raise ValueError('Map tidak lengkap: file level.dat tidak ada di dalam zip')
         if not done:
             # format lain (tekstur, mcpack, dll.) disimpan apa adanya untuk diunduh pemain
             shutil.copy(src, os.path.join(mods,safe)); os.chmod(os.path.join(mods,safe), 0o644)
@@ -137,7 +159,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             if u.path == '/api/list':
                 return self.reply(200, [dict(meta(i), id=i, port=19131+i, lan=tunnel.lan_ips() if os.environ.get('FREEHOST_STDIN') else [], public=tunnel.STATE['addr'].get(i), ip=IPS.get('ip') or IPS.setdefault('ip', host_ip()), running=alive(i),
-                    uptime=int(time.time()-STARTED[i]) if alive(i) else 0, props=props(i),
+                    uptime=int(time.time()-STARTED[i]) if alive(i) else 0, props=shown_props(i),
                     plugins=[n for n in os.listdir(path(i,'plugins')) if n.endswith(('.php','.phar'))],
                     worlds=os.listdir(path(i,'worlds')), mods=mod_list(i)) for i in ids()])
             if u.path == '/api/tunnel': return self.reply(200, {k: tunnel.STATE[k] for k in ('on','status','link')})

@@ -1,6 +1,6 @@
 set -ex
 alive(){ sleep 8; adb shell pidof id.freehost.panel; ! adb logcat -d | grep -A8 "FATAL EXCEPTION"; }
-adb install FreeHost-v1.8-beta.apk
+adb install FreeHost-v1.9-beta.apk
 adb shell am start -W -n id.freehost.panel/.Main
 alive
 adb shell uiautomator dump /sdcard/u.xml && adb pull /sdcard/u.xml

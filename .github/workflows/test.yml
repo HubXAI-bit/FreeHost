@@ -41,12 +41,15 @@ jobs:
             docker exec fh sh -c 'test -d /data/3/worlds/petahp/db && cd /data/3/worlds && python3 -c "import shutil;shutil.make_archive(\"/tmp/w\",\"zip\",\".\",\"petahp\")"'
             docker cp fh:/tmp/w.zip petahp.mcworld
             api -d "{\"name\":\"b\",\"version\":\"$v\"}" localhost:8080/api/create
+            run 4 start; sleep 40
             api --data-binary @petahp.mcworld "localhost:8080/api/upload?id=4&name=petahp.mcworld"
-            run 4 start; sleep 45
+            run 4 restart; sleep 45
             api "localhost:8080/api/log?id=4" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' | tee log.txt
             run 4 stop
+            sleep 3
             docker exec fh sh -c 'grep -q level-name=petahp /data/4/server.properties && test -d /data/4/worlds/petahp/db && test ! -d /data/4/worlds/petahp/region'
             grep -q "Done" log.txt
+            grep -q "CoordDay aktif" log.txt
             ! grep -qiE "fatal|Could not load|Unknown provider|Unhandled|LevelDBException" log.txt
             run 3 delete; run 4 delete
           done

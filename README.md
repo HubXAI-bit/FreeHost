@@ -43,3 +43,6 @@ Setujui agen, lalu di playit.gg: Add Tunnel > Minecraft Bedrock, local port 1913
 
 ## V1.7
 Map HP (LevelDB, .mcworld/zip) bisa diimpor. File selain map/plugin disimpan untuk diunduh pemain di port 8081.
+
+## V1.9
+Map yang diimpor menjadi map utama setelah Restart. Plugin CoordDay: koordinat dan hari, `/coord` untuk sembunyikan.

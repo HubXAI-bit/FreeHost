@@ -87,7 +87,7 @@ def install(i, src, name):
             shutil.move(src, os.path.join(mods,safe)); os.chmod(os.path.join(mods,safe), 0o644)
             return 'mod '+safe+' (dipasang pemain lewat BlockLauncher)'
         if ext in ('.php','.phar'): shutil.move(src, os.path.join(tmp,name))
-        elif subprocess.call(['unar','-q','-f','-o',tmp,src]) != 0: raise ValueError('Arsip tidak bisa dibuka')
+        else: subprocess.call(['unar','-q','-f','-o',tmp,src])
         for d,dirs,files in os.walk(tmp):
             for n in dirs+files:
                 if os.path.islink(os.path.join(d,n)): os.remove(os.path.join(d,n))
@@ -95,9 +95,8 @@ def install(i, src, name):
         done = []
         for d,dirs,files in os.walk(tmp):
             if 'level.dat' in files:
-                if 'db' in dirs: raise ValueError('Map LevelDB (format HP) belum didukung. Pakai map Anvil/McRegion.')
                 shutil.rmtree(path(i,'worlds',base), ignore_errors=True)
-                shutil.copytree(d, path(i,'worlds',base)); done.append('map '+base); dirs[:] = []
+                shutil.copytree(d, path(i,'worlds',base)); write_props(i, {'level-name':base}); done.append('map '+base+' (jadi map utama)'); dirs[:] = []
             elif 'plugin.yml' in files:
                 out = path(i,'plugins',base+str(len(done))+'.phar')
                 if os.path.exists(out): os.remove(out)
@@ -112,7 +111,10 @@ def install(i, src, name):
                         shutil.copy(os.path.join(d,n), os.path.join(mods,out)); done.append('mod '+out)
                     if n.lower().endswith(('.php','.phar')):
                         shutil.copy(os.path.join(d,n), path(i,'plugins',n)); done.append('plugin '+n)
-        if not done: raise ValueError('Tidak ada map, plugin, atau mod .js/.modpkg di dalam file')
+        if not done:
+            # format lain (tekstur, mcpack, dll.) disimpan apa adanya untuk diunduh pemain
+            shutil.copy(src, os.path.join(mods,safe)); os.chmod(os.path.join(mods,safe), 0o644)
+            done.append('file unduhan pemain '+safe)
         return ', '.join(done)
     finally: shutil.rmtree(tmp, ignore_errors=True)
 

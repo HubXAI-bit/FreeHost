@@ -40,3 +40,6 @@ Set Owner pertama: pemain `/register`, lalu di Console panel ketik `setrank Nama
 
 ## V1.6: join dari internet
 Setujui agen, lalu di playit.gg: Add Tunnel > Minecraft Bedrock, local port 19132 (server ke-2 19133, dst). Alamatnya muncul di Dashboard.
+
+## V1.7
+Map HP (LevelDB, .mcworld/zip) bisa diimpor. File selain map/plugin disimpan untuk diunduh pemain di port 8081.

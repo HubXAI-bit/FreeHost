@@ -29,6 +29,27 @@ jobs:
             grep -q "NPC-LOADED shop|blok Toko" log.txt
             ! grep -qiE "fatal error|Could not load|Unhandled exception" log.txt
           done
+      - name: impor map format HP (LevelDB)
+        run: |
+          api(){ curl -sf -u admin:testpass123 -H 'X-FH: 1' "$@"; }
+          run(){ api -d "{\"id\":$1,\"act\":\"$2\"}" localhost:8080/api/action; }
+          for v in 0.14.3 0.15.10; do
+            api -d "{\"name\":\"a\",\"version\":\"$v\"}" localhost:8080/api/create
+            docker exec fh sh -c "sed 's/default-format: .*/default-format: leveldb/' /opt/core/$v/src/pocketmine/resources/pocketmine.yml > /data/3/pocketmine.yml"
+            api -d '{"id":3,"props":{"level-name":"petahp"}}' localhost:8080/api/props
+            run 3 start; sleep 60; run 3 stop
+            docker exec fh sh -c 'test -d /data/3/worlds/petahp/db && cd /data/3/worlds && python3 -c "import shutil;shutil.make_archive(\"/tmp/w\",\"zip\",\".\",\"petahp\")"'
+            docker cp fh:/tmp/w.zip petahp.mcworld
+            api -d "{\"name\":\"b\",\"version\":\"$v\"}" localhost:8080/api/create
+            api --data-binary @petahp.mcworld "localhost:8080/api/upload?id=4&name=petahp.mcworld"
+            run 4 start; sleep 45
+            api "localhost:8080/api/log?id=4" | python3 -c 'import sys,json;print(json.load(sys.stdin)["log"])' | tee log.txt
+            run 4 stop
+            docker exec fh sh -c 'grep -q level-name=petahp /data/4/server.properties && test -d /data/4/worlds/petahp/db && test ! -d /data/4/worlds/petahp/region'
+            grep -q "Done" log.txt
+            ! grep -qiE "fatal|Could not load|Unknown provider|Unhandled|LevelDBException" log.txt
+            run 3 delete; run 4 delete
+          done
       - if: failure()
         run: |
           m=$( { docker logs fh; cat log.txt; } 2>&1 | tail -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')

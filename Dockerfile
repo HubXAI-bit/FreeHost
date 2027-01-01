@@ -4,6 +4,12 @@ RUN echo 'deb http://archive.debian.org/debian stretch main' > /etc/apt/sources.
  && apt-get install -y --allow-unauthenticated python3 unar git libyaml-dev
 RUN pecl install pthreads-3.1.6 yaml-2.0.4 uopz-5.0.2 && docker-php-ext-enable pthreads yaml uopz \
  && docker-php-ext-install sockets bcmath
+RUN apt-get install -y --allow-unauthenticated cmake zlib1g-dev \
+ && git clone https://github.com/pmmp/leveldb /tmp/ldb && cd /tmp/ldb && sed -i 's/VERSION 3\.9/VERSION 3.7/' CMakeLists.txt \
+ && cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DLEVELDB_BUILD_TESTS=OFF -DLEVELDB_BUILD_BENCHMARKS=OFF -DLEVELDB_SNAPPY=OFF -DLEVELDB_ZSTD=OFF -DLEVELDB_TCMALLOC=OFF . \
+ && make -j4 install && ldconfig \
+ && git clone https://github.com/pmmp/php-leveldb /tmp/pl && cd /tmp/pl && git checkout -q 9bcae79 \
+ && phpize && ./configure --with-leveldb=/usr/local && make install && docker-php-ext-enable leveldb && rm -rf /tmp/ldb /tmp/pl
 RUN git clone https://github.com/iTXTech/Genisys /tmp/g \
  && mkdir -p /opt/core/0.14.3 /opt/core/0.15.10 \
  && git -C /tmp/g archive 0.14.3 | tar x -C /opt/core/0.14.3 \

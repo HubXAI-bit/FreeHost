@@ -48,4 +48,4 @@ Map HP (LevelDB, .mcworld/zip) bisa diimpor. File selain map/plugin disimpan unt
 Map yang diimpor menjadi map utama setelah Restart. Plugin CoordDay: koordinat dan hari, `/coord` untuk sembunyikan.
 
 ## Minigame (plugins/MiniGames.php)
-Unggah lewat tab Map/Plugin/Mod lalu Restart. OP: `/mg npc bedwars|skywars|bridge`, `/world <nama>`. Pemain: `/bedwars`, `/skywars`, `/bridge`, `/leave`, `/bw`.
+Unggah lewat tab Map/Plugin/Mod lalu Restart. OP: `/mg npc bedwars|skywars|bridge`, `/world <nama>`. Pemain: `/bedwars`, `/skywars`, `/bridge`, `/leave`, `/bw`. Pelengkap: ItemGenerator (`/gen`), BedWarsShop, MiniStats (`/stats`, `/topwin`).

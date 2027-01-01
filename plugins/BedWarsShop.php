@@ -2,7 +2,7 @@
 /**
  * @name BedWarsShop
  * @main BedWarsShop\Main
- * @version 2.0.0
+ * @version 3.0.0
  * @api 2.0.0
  */
 namespace BedWarsShop;
@@ -15,13 +15,17 @@ use pocketmine\event\entity\{EntityDamageEvent, EntityDamageByEntityEvent};
 use pocketmine\nbt\tag\{CompoundTag, ListTag, DoubleTag, FloatTag, ByteTag, StringTag};
 
 class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Listener{
-	// nama => [mata uang, harga, id, jumlah]  (wool: warna mengikuti tim)
-	const SHOP = ["wool" => [265, 4, 35, 16], "papan" => [266, 4, 5, 16], "endstone" => [265, 24, 121, 12], "obsidian" => [388, 4, 49, 4], "tangga" => [265, 4, 65, 8],
-		"pedangbatu" => [265, 10, 272, 1], "pedangbesi" => [266, 7, 267, 1], "pedangdiamond" => [388, 4, 276, 1], "busur" => [266, 12, 261, 1], "panah" => [266, 2, 262, 8],
-		"pickaxe" => [265, 10, 274, 1], "kapak" => [265, 10, 258, 1], "gunting" => [265, 20, 359, 1], "apelemas" => [266, 3, 322, 1]];
-	const ARMOR = ["armorkulit" => [265, 10, [298, 299, 300, 301]], "armorbesi" => [266, 12, [306, 307, 308, 309]], "armordiamond" => [388, 6, [310, 311, 312, 313]]];
-	const COIN = [265 => "besi", 266 => "emas", 388 => "emerald"];
-	private $armor = [], $npcDone = [];
+	// nama => [mata uang, harga, id, jumlah]
+	const SHOP = ["wool" => [265, 4, 35, 16], "papan" => [266, 4, 5, 16], "endstone" => [265, 24, 121, 12], "tangga" => [265, 4, 65, 8],
+		"pedangbatu" => [265, 10, 272, 1], "pedangbesi" => [266, 7, 267, 1], "busur" => [266, 12, 261, 1], "panah" => [266, 2, 262, 8],
+		"pickaxe" => [265, 10, 274, 1], "kapak" => [265, 10, 258, 1], "gunting" => [265, 20, 359, 1], "apelemas" => [266, 3, 322, 1],
+		// barang spesial (emerald)
+		"pedangsakti" => [388, 6, 276, 1], "tongkat" => [388, 3, 280, 1], "obsidian" => [388, 2, 49, 4], "apelsuper" => [388, 2, 322, 5]];
+	const ARMOR = ["armorbesi" => [266, 12, 1], "armordiamond" => [388, 6, 2]];
+	const UPGRADE = ["tajam", "lindung", "nyawa"]; // dibayar diamond
+	const COST = [1, 3, 5];
+	const COIN = [265 => "besi", 266 => "emas", 264 => "diamond", 388 => "emerald"];
+	private $npcDone = [];
 
 	public function onEnable(){
 		foreach(["bws", "bw"] as $c) $this->getServer()->getCommandMap()->register("bwshop", new PluginCommand($c, $this));
@@ -33,62 +37,56 @@ class Main extends \pocketmine\plugin\PluginBase implements \pocketmine\event\Li
 
 	public function tick(){
 		$mg = $this->mg(); if(!$mg) return;
-		foreach($mg->matches("bedwars") as $k){
-			if(!$mg->isReady($k)) continue;
-			if(!isset($this->npcDone[$k])) $this->spawnShops($k);
-			$players = $mg->info($k)["players"];
-			if(!$mg->isPlaying($k)){ foreach($players as $n => $d) unset($this->armor[$n]); continue; }
-			foreach($players as $n => $d) // armor tetap ada setelah respawn
-				if(isset($this->armor[$n]) && $d["p"]->getInventory()->getHelmet()->getId() === 0) $this->wear($d["p"], $this->armor[$n]);
-		}
+		foreach($mg->matches("bedwars") as $k) if($mg->isReady($k) && !isset($this->npcDone[$k])) $this->spawnShops($k);
 	}
 
 	private function spawnShops($k){
 		$l = $this->getServer()->getLevelByName("mg_$k");
-		foreach([-23.5, 24.5] as $x){
-			$l->loadChunk((int) floor($x) >> 4, -1);
-			foreach($l->getEntities() as $e) if(isset($e->namedtag->bwShop) && abs($e->x - $x) < 2) continue 2;
+		foreach($this->mg()->shops() as $pos){
+			list($x, $y, $z) = $pos; $cx = (int) floor($x) >> 4; $cz = (int) floor($z) >> 4;
+			$l->loadChunk($cx, $cz);
+			foreach($l->getEntities() as $e) if(isset($e->namedtag->bwShop) && abs($e->x - $x) < 2 && abs($e->z - $z) < 2) continue 2;
 			$nbt = new CompoundTag("", [
-				"Pos" => new ListTag("Pos", [new DoubleTag("", $x), new DoubleTag("", 65), new DoubleTag("", -2.5)]),
+				"Pos" => new ListTag("Pos", [new DoubleTag("", $x), new DoubleTag("", $y), new DoubleTag("", $z)]),
 				"Motion" => new ListTag("Motion", [new DoubleTag("", 0), new DoubleTag("", 0), new DoubleTag("", 0)]),
 				"Rotation" => new ListTag("Rotation", [new FloatTag("", 0), new FloatTag("", 0)]),
 				"Skin" => new CompoundTag("Skin", ["Data" => new StringTag("Data", str_repeat("\x3c\x8c\x3c\xff", 2048)), "Name" => new StringTag("Name", "Standard_Custom")]),
 				"NameTag" => new StringTag("NameTag", "§aShop BedWars\n§fPukul untuk membeli"),
 				"fhNpc" => new ByteTag("fhNpc", 1), "bwShop" => new ByteTag("bwShop", 1)
 			]);
-			$e = new Human($l->getChunk((int) floor($x) >> 4, -1, true), $nbt); $e->setNameTagVisible(true); $e->spawnToAll();
-			$this->getLogger()->info("NPC shop dibuat di x=$x");
+			$e = new Human($l->getChunk($cx, $cz, true), $nbt); $e->setNameTagVisible(true); $e->spawnToAll();
+			$this->getLogger()->info("NPC shop dibuat di $x $z");
 		}
 		$this->npcDone[$k] = true;
 	}
 
 	private function menu(Player $p){
-		$out = [];
-		foreach(self::SHOP as $k => $v) $out[] = "$k x{$v[3]} = {$v[1]} " . self::COIN[$v[0]];
-		foreach(self::ARMOR as $k => $v) $out[] = "$k = {$v[1]} " . self::COIN[$v[0]];
-		$p->sendMessage("§aShop: §f" . implode(" | ", $out) . "\nBeli: /bw <nama>");
-	}
-
-	private function wear(Player $p, $k){
-		$i = $p->getInventory(); $ids = self::ARMOR[$k][2];
-		$i->setHelmet(Item::get($ids[0])); $i->setChestplate(Item::get($ids[1])); $i->setLeggings(Item::get($ids[2])); $i->setBoots(Item::get($ids[3]));
-		$i->sendArmorContents($p);
+		$a = []; $b = [];
+		foreach(self::SHOP as $k => $v){ $t = "$k x{$v[3]}={$v[1]} " . self::COIN[$v[0]]; if($v[0] === 388) $b[] = $t; else $a[] = $t; }
+		foreach(self::ARMOR as $k => $v) $a[] = "$k={$v[1]} " . self::COIN[$v[0]];
+		$p->sendMessage("§aShop: §f" . implode(" | ", $a));
+		$p->sendMessage("§2Spesial: §f" . implode(" | ", $b));
+		$p->sendMessage("§bUpgrade tim: §ftajam, lindung, nyawa. Level 1/2/3 = 1/3/5 diamond\nBeli: /bw <nama>");
 	}
 
 	public function buy(Player $p, $k){
 		$mg = $this->mg(); $n = strtolower($p->getName());
 		if(!$mg || $mg->gameOf($n) !== "bedwars" || !$mg->isPlaying($mg->matchOf($n))) return $p->sendMessage("Shop hanya saat BedWars berlangsung");
-		$v = self::SHOP[$k] ?? self::ARMOR[$k] ?? null;
+		$r = $mg->info($mg->matchOf($n)); $d = $r["players"][$n]; $inv = $p->getInventory();
+		$isUp = in_array($k, self::UPGRADE);
+		if($isUp){
+			$level = $r["up"][$d["team"]][$k] ?? 0;
+			if($level >= 3) return $p->sendMessage("$k sudah level maksimal");
+			$v = [264, self::COST[$level]];
+		}else $v = self::SHOP[$k] ?? self::ARMOR[$k] ?? null;
 		if(!$v) return $this->menu($p);
-		$inv = $p->getInventory(); $have = 0;
-		foreach($inv->getContents() as $i) if($i->getId() === $v[0]) $have += $i->getCount();
+		if(isset(self::ARMOR[$k]) && $d["armor"] >= $v[2]) return $p->sendMessage("Armor kamu sudah setara atau lebih baik");
+		$have = 0; foreach($inv->getContents() as $i) if($i->getId() === $v[0]) $have += $i->getCount();
 		if($have < $v[1]) return $p->sendMessage("Kurang " . ($v[1] - $have) . " " . self::COIN[$v[0]]);
-		if(isset(self::ARMOR[$k])){
-			$rank = array_keys(self::ARMOR);
-			if(isset($this->armor[$n]) && array_search($this->armor[$n], $rank) >= array_search($k, $rank)) return $p->sendMessage("Armor kamu sudah setara atau lebih baik");
-			$inv->removeItem(Item::get($v[0], 0, $v[1])); $this->armor[$n] = $k; $this->wear($p, $k);
-		}else{
-			$meta = $v[2] === 35 ? ($mg->info($mg->matchOf($n))["players"][$n]["team"] === 0 ? 14 : 11) : 0;
+		if($isUp){ $inv->removeItem(Item::get($v[0], 0, $v[1])); $mg->setUpgrade($n, $k, $level + 1); }
+		elseif(isset(self::ARMOR[$k])){ $inv->removeItem(Item::get($v[0], 0, $v[1])); $mg->setArmor($n, $v[2]); }
+		else{
+			$meta = $v[2] === 35 ? [14, 11, 13, 4][$d["team"]] : 0;
 			$item = Item::get($v[2], $meta, $v[3]);
 			if(!$inv->canAddItem($item)) return $p->sendMessage("Inventory penuh");
 			$inv->removeItem(Item::get($v[0], 0, $v[1])); $inv->addItem($item);

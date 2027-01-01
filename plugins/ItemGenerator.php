@@ -2,7 +2,7 @@
 /**
  * @name ItemGenerator
  * @main ItemGenerator\Main
- * @version 2.0.0
+ * @version 3.0.0
  * @api 2.0.0
  */
 namespace ItemGenerator;
@@ -13,9 +13,8 @@ use pocketmine\math\Vector3;
 use pocketmine\command\{Command, CommandSender, PluginCommand};
 
 class Main extends \pocketmine\plugin\PluginBase{
-	const TYPES = ["besi" => [265, 2, 24], "emas" => [266, 8, 12], "diamond" => [264, 20, 6], "emerald" => [388, 30, 4]]; // id, detik, batas di tanah
-	// generator bawaan arena BedWars: [jenis, x, y, z]
-	const BEDWARS = [["besi", -23.5, 66, 2.5], ["besi", 24.5, 66, 2.5], ["emas", -23.5, 66, -1.5], ["emas", 24.5, 66, -1.5], ["diamond", 0.5, 66, 2.5], ["emerald", 0.5, 66, -1.5]];
+	// id, detik, batas item di tanah
+	const TYPES = ["besi" => [265, 1, 24], "emas" => [266, 5, 12], "diamond" => [264, 30, 6], "emerald" => [388, 45, 4], "apel" => [322, 30, 2]];
 	private $list = [], $t = 0;
 
 	public function onEnable(){
@@ -39,9 +38,9 @@ class Main extends \pocketmine\plugin\PluginBase{
 	public function tick(){
 		$this->t++; $srv = $this->getServer();
 		$mg = $srv->getPluginManager()->getPlugin("MiniGames");
-		if($mg) foreach($mg->matches("bedwars") as $k)
+		if($mg) foreach(["bedwars", "skywars", "bridge", "pvp"] as $type) foreach($mg->matches($type) as $k)
 			if($mg->isPlaying($k) && ($l = $srv->getLevelByName("mg_$k")))
-				foreach(self::BEDWARS as $g) if($this->t % self::TYPES[$g[0]][1] === 0) $this->drop($l, $g[0], $g[1], $g[2], $g[3]);
+				foreach($mg->gens($k) as $g) if($this->t % self::TYPES[$g[0]][1] === 0) $this->drop($l, $g[0], $g[1], $g[2], $g[3]);
 		foreach($this->list as $g)
 			if($this->t % $g["s"] === 0 && ($l = $srv->getLevelByName($g["w"])) && count($l->getPlayers()) > 0) $this->drop($l, $g["type"], $g["x"], $g["y"], $g["z"]);
 	}
@@ -57,7 +56,7 @@ class Main extends \pocketmine\plugin\PluginBase{
 			$before = count($this->list); $w = $s->getLevel()->getFolderName();
 			$this->list = array_values(array_filter($this->list, function($g) use ($s, $w){ return $g["w"] !== $w || abs($g["x"] - $s->x) > 3 || abs($g["z"] - $s->z) > 3; }));
 			$this->save(); $s->sendMessage(($before - count($this->list)) . " generator dihapus");
-		}else $s->sendMessage("/gen add <besi|emas|diamond|emerald> [detik] , /gen hapus , /gen list");
+		}else $s->sendMessage("/gen add <besi|emas|diamond|emerald|apel> [detik] , /gen hapus , /gen list");
 		return true;
 	}
 }

@@ -2,7 +2,7 @@
 /**
  * @name MiniStats
  * @main MiniStats\Main
- * @version 3.0.0
+ * @version 4.0.0
  * @api 2.0.0
  */
 namespace MiniStats;
@@ -16,14 +16,24 @@ class Main extends \pocketmine\plugin\PluginBase{
 		$f = $this->getDataFolder() . "stats.json";
 		$this->db = is_file($f) ? json_decode(file_get_contents($f), true) : [];
 		foreach(["stats", "topwin"] as $c) $this->getServer()->getCommandMap()->register("ministats", new PluginCommand($c, $this));
-		$this->getServer()->getScheduler()->scheduleRepeatingTask(new Tick($this), 20);
 		$this->getLogger()->info("MiniStats aktif");
 	}
-	public function add($name, $key){
+	public function add($name, $key, $money = 0){
+		if(!$money) $money = ["kill" => 20, "kasur" => 50][$key] ?? 0;
+		if($money) $this->pay($name, $money);
 		$n = strtolower($name);
 		if(!isset($this->db[$n])) $this->db[$n] = ["menang" => 0, "kill" => 0, "kasur" => 0];
 		$this->db[$n][$key]++;
 		file_put_contents($this->getDataFolder() . "stats.json", json_encode($this->db));
+	}
+	// tambah uang di data FreeHost (plugin bawaan)
+	private function pay($name, $money){
+		$fh = $this->getServer()->getPluginManager()->getPlugin("FreeHost"); if(!$fh) return;
+		$r = new \ReflectionProperty($fh, "db"); $r->setAccessible(true); $db = $r->getValue($fh); $n = strtolower($name);
+		if(!isset($db[$n])) return;
+		$db[$n]["money"] += $money; $r->setValue($fh, $db);
+		$m = new \ReflectionMethod($fh, "save"); $m->setAccessible(true); $m->invoke($fh);
+		$p = $this->getServer()->getPlayerExact($name); if($p) $p->sendMessage("§a+$money uang");
 	}
 	public function onCommand(CommandSender $s, Command $c, $label, array $a){
 		if($c->getName() === "stats"){
@@ -36,26 +46,4 @@ class Main extends \pocketmine\plugin\PluginBase{
 		}
 		return true;
 	}
-	// HUD arena
-	public function tick(){
-		$mg = $this->getServer()->getPluginManager()->getPlugin("MiniGames"); if(!$mg) return;
-		foreach(["bedwars", "skywars", "bridge", "pvp"] as $g) foreach($mg->matches($g) as $k){
-			$r = $mg->info($k);
-			foreach($r["players"] as $d){
-				if(!$r["play"]) $text = "Menunggu pemain: " . count($r["players"]);
-				elseif($g === "bedwars"){
-					$names = ["Merah", "Biru", "Hijau", "Kuning"]; $alive = []; foreach($r["players"] as $q) $alive[$q["team"]] = true;
-					$text = "Kamu: " . $names[$d["team"]] . " | Kasur:";
-					foreach($names as $t => $x) if(isset($alive[$t])) $text .= " " . ($r["bed"][$t] ? "§a" : "§c") . $x . "§f";
-				}
-				elseif($g === "bridge") $text = "{$r["colors"][0]} {$r["score"][0]} - {$r["score"][1]} {$r["colors"][1]} (ke 5)";
-				else $text = "Pemain tersisa: " . count($r["players"]);
-				$d["p"]->sendPopup($text);
-			}
-		}
-	}
-}
-
-class Tick extends \pocketmine\scheduler\PluginTask{
-	public function onRun($t){ $this->owner->tick(); }
 }

@@ -38,7 +38,7 @@ class Main extends \pocketmine\plugin\PluginBase{
 	public function tick(){
 		$this->t++; $srv = $this->getServer();
 		$mg = $srv->getPluginManager()->getPlugin("MiniGames");
-		if($mg) foreach(["bedwars", "skywars", "bridge", "pvp"] as $type) foreach($mg->matches($type) as $k)
+		if($mg) foreach(["bedwars", "pvp"] as $type) foreach($mg->matches($type) as $k)
 			if($mg->isPlaying($k) && ($l = $srv->getLevelByName("mg_$k")))
 				foreach($mg->gens($k) as $g) if($this->t % self::TYPES[$g[0]][1] === 0) $this->drop($l, $g[0], $g[1], $g[2], $g[3]);
 		foreach($this->list as $g)

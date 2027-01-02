@@ -20,15 +20,15 @@ jobs:
           for v in 0.14.3 0.15.10; do
             n=$((n+1))
             api -d "{\"name\":\"t\",\"version\":\"$v\"}" localhost:8080/api/create
-            api --data-binary @FreeHostPluginsV1.zip "localhost:8080/api/upload?id=$n&name=FreeHostPluginsV1.zip"
+            api --data-binary @FreeHostPluginsV2.zip "localhost:8080/api/upload?id=$n&name=FreeHostPluginsV2.zip"
             api --data-binary @GenTest.php "localhost:8080/api/upload?id=$n&name=GenTest.php"
             docker exec fhx sh -c "mkdir -p /data/$n/plugins/FreeHost && echo '{\"budi\":{\"pw\":\"x\",\"money\":0,\"rank\":\"Member\",\"face\":\"\",\"daily\":0,\"home\":null}}' > /data/$n/plugins/FreeHost/users.json"
-            run $n start; sleep 180; log $n
-            for w in "Lobby minigame siap" "Arena bedwars_1 siap" "Arena bedwars_2 siap" "Arena skywars_2 siap" "Arena bridge_2 siap" "Arena pvp_2 siap" "AdminTools aktif" "Hub aktif" "GEN-JUMLAH 13" "Rank budi: Admin" "LOBBY-SIAP 10"; do grep -q "$w" full.txt; done
-            test $(grep -c "NPC shop dibuat" full.txt) -eq 8
+            run $n start; sleep 300; log $n
+            for w in "Lobby minigame siap" "Arena bedwars_2 siap" "Arena skywars_1 siap" "Arena bridge_2 siap" "Arena sumo_2 siap" "Arena tnttag_2 siap" "Arena cv_2 siap" "Arena parkour_1 siap" "AdminTools aktif" "Hub aktif" "UANG 200 GEN 13 0" "LOBBY-SIAP 14" "NPC-COUNT 14 16" "Minigame:"; do grep -q "$w" full.txt; done
             run $n restart; sleep 100; log $n
-            test $(grep -c "NPC shop dibuat" full.txt) -eq 8
+            test $(grep -c "LOBBY-SIAP 14" full.txt) -eq 2
+            test "$(grep -o 'NPC-COUNT [0-9]* [0-9]*' full.txt | tail -1)" = "NPC-COUNT 14 16"
             ! grep -qiE "fatal|Unhandled|Could not|Exception|Undefined" full.txt
             run $n stop
           done
-          echo "::notice::V1-PLUGINS-OK" >&3
+          echo "::notice::V2-PLUGINS-OK" >&3
